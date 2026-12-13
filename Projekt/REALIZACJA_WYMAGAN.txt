@@ -1,0 +1,24 @@
+DEKLAROWANA OCENA: 4.0
+
+3.0
+- Moduł z bazą i REST API: Znaleziska (Postgres, REST).
+- Reguły w modelu domenowym: przejścia stanów, akceptacja ryzyka, deduplikacja pilnowane w obiekcie Znalezisko.
+- Testy jednostkowe: każda reguła ma test pozytywny i negatywny.
+
+3.5
+- Dwa moduły przez REST: Skanowanie wysyła wyniki do Znalezisk, Polityka odpytuje Znaleziska.
+- Kontrakt modułu: każdy moduł ma opisane API (OpenAPI).
+- Rodzaje błędów: 400 złe dane, 422 naruszona reguła, 409 konflikt stanu.
+- Testy integracyjne: każdy przypadek użycia testowany przez API na prawdziwym Postgresie (testcontainers).
+- Architektura dobrana do modułu: porty i adaptery w Znaleziskach, prosty potok w Skanowaniu, Polityka bez bazy.
+- Ciągłość pracy z AI: plik CLAUDE.md i plik stanu pracy w repozytorium, wczytywane na początku każdej sesji.
+
+4.0
+- Trzy moduły: Skanowanie, Znaleziska, Polityka (oraz Autoryzacja i Brama).
+- Dwa protokoły, w tym MCP: REST oraz serwer MCP w Znaleziskach dla agenta AI.
+- Złożona architektura: porty i adaptery w Znaleziskach, domena niezależna od bazy i frameworka.
+- Ochrona przed równoległymi zmianami: wersja znaleziska (optimistic locking), test z 50 równoległymi żądaniami.
+- Zdarzenia nie giną: outbox w Skanowaniu zapisywany w tej samej transakcji co wynik skanu.
+- Powtórzone żądanie nie wykona się drugi raz: klucz idempotentności przy zleceniu skanu, pomijanie już przetworzonych zdarzeń w Znaleziskach.
+- Dwa ADR: outbox zamiast bezpośredniego REST, optimistic zamiast pessimistic locking.
+- Testy architektoniczne: automatyczne sprawdzanie, że domena nie importuje bazy ani frameworka i moduły nie sięgają do siebie nawzajem.

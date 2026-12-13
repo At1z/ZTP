@@ -1,0 +1,23 @@
+PROCES BIZNESOWY
+System obsługuje zarządzanie ryzykiem bezpieczeństwa w infrastrukturze opisanej kodem (Terraform). Błędy w konfiguracji chmury (np. publiczny bucket S3, baza dostępna z internetu, otwarty port) są częstą przyczyną wycieków danych. System skanuje pliki repozytorium, wykrywa naruszenia reguł bezpieczeństwa i prowadzi każde znalezisko przez jego cykl życia: od wykrycia, przez decyzję o akceptacji ryzyka, po naprawę. Na końcu wydaje werdykt, czy dana wersja infrastruktury może zostać wdrożona.
+
+AKTORZY
+- Analityk bezpieczeństwa: przegląda znaleziska, potwierdza je, wnioskuje o akceptację ryzyka.
+- Zatwierdzający: jako jedyny akceptuje ryzyko dla znalezisk krytycznych.
+- Pipeline CI: zleca skany i pyta o werdykt przed wdrożeniem.
+- Agent AI (przez MCP): wykonuje te same operacje co analityk, z tymi samymi regułami.
+
+SPECYFIKA DZIEDZINY
+- To samo naruszenie wykrywane jest w każdym skanie, więc system musi rozpoznać je jako jedno znalezisko.
+- Stan znaleziska zmienia się przez decyzje ludzi i automatycznie przez wyniki skanów: zniknięcie naruszenia oznacza naprawę, a jego powrót otwiera znalezisko ponownie.
+- Akceptacja ryzyka jest ograniczona w czasie.
+- Kilku analityków może jednocześnie zmieniać to samo znalezisko, a CI może ponowić to samo zlecenie skanu.
+- Wyniki skanu są przetwarzane asynchronicznie, więc werdykt może być "w toku".
+
+REGUŁY BIZNESOWE
+1. Dozwolone przejścia stanów: otwarte -> potwierdzone, otwarte lub potwierdzone -> ryzyko zaakceptowane, ryzyko zaakceptowane -> otwarte. Stan "naprawione" ustawia tylko system (naruszenia nie ma w kolejnym pełnym skanie), a ponowne wykrycie przywraca "otwarte". Ręczne ustawienie "naprawione" jest zabronione.
+2. Akceptacja ryzyka wymaga uzasadnienia i daty wygaśnięcia w przyszłości. Po tej dacie znalezisko znów liczy się jako otwarte.
+3. Ryzyko dla znaleziska krytycznego może zaakceptować tylko zatwierdzający.
+4. Jedno naruszenie to jedno znalezisko: ta sama reguła, plik i zasób w kolejnym skanie aktualizuje istniejące znalezisko, a nie tworzy nowego.
+5. Bramka jakości: wersja przechodzi, gdy nie ma otwartych znalezisk krytycznych, a otwartych wysokich jest nie więcej niż próg. Do czasu przetworzenia skanu werdykt to "w toku".
+6. Zmiana oparta na nieaktualnej wersji znaleziska jest odrzucana, a powtórzone zlecenie skanu z tym samym kluczem nie wykonuje się drugi raz.
