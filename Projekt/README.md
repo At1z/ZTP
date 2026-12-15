@@ -5,8 +5,11 @@ Opis projektu: [PROJEKT.md](PROJEKT.md).
 ## Uruchomienie
 
 ```sh
-docker compose up --build
+make up      # buduje i startuje całość w Dockerze
+make down    # zatrzymuje (baza zostaje w wolumenie)
 ```
+
+Bez `make`: `docker compose up --build`.
 
 Gateway nasłuchuje na `http://localhost:8080` i jest jedynym wejściem do systemu.
 
@@ -28,9 +31,31 @@ test/integration/      testy integracyjne z prawdziwą bazą
 ## Testy
 
 ```sh
-go test ./test/unit/...          # jednostkowe (bez Dockera)
-go test ./test/integration/...   # integracyjne na prawdziwym Postgresie (testcontainers, wymaga Dockera)
+make test-unit          # jednostkowe (bez Dockera)
+make test-integration   # integracyjne na prawdziwym Postgresie (testcontainers, wymaga Dockera)
+make test               # wszystkie
 ```
+
+## Makefile
+
+`make` bez argumentów wypisuje wszystkie komendy:
+
+| Komenda                                                | Co robi                                  |
+| ------------------------------------------------------ | ---------------------------------------- |
+| `make up` / `make down` / `make logs`                  | start, stop i logi systemu w Dockerze    |
+| `make build`                                           | binarki usług do `bin/`                  |
+| `make test`, `make test-unit`, `make test-integration` | testy (z `-race`)                        |
+| `make lint` / `make fmt`                               | sprawdzenie / poprawienie formatu i lint |
+| `make tidy`                                            | `go mod tidy`                            |
+
+## CI (GitHub Actions)
+
+Workflow `.github/workflows/ci-projekt.yml` uruchamia się przy każdym PR i pushu na `main`,
+gdy zmienia się coś w `Projekt/`. Ma trzy równoległe zadania:
+
+- **lint**: `go mod tidy -diff` i `golangci-lint` (ta sama konfiguracja co lokalnie),
+- **unit**: `make test-unit`,
+- **integration**: `make test-integration` (runner ma Dockera, testcontainers podnosi Postgresa).
 
 ## Styl kodu i pre-commit
 
