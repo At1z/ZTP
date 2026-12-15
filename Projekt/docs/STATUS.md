@@ -33,13 +33,71 @@ Ostatnia aktualizacja: 2026-12-15, gałąź `Gateway-Auth`.
 - MCP ma przechodzić przez gateway (plan: bezpośrednio do findings).
 - `ignore/ZGLOSZENIE.txt` nie wspomina o administratorze i rejestracji (zgłoszenie już wysłane, nie zmieniamy).
 
-## Następne kroki
+## Plan na resztę projektu
 
-1. **findings** (rdzeń): agregat `Finding` z regułami przejść stanów, deduplikacja (fingerprint),
-   optimistic locking (`version` + `If-Match`, test 50 równoległych PATCH), porty i adaptery.
-2. **scanning**: parser Terraform (`hashicorp/hcl/v2`), 4-5 reguł, `Idempotency-Key`, outbox w transakcji.
-3. **policy**: bramka PASS / FAIL / PENDING, bez bazy.
-4. MCP w findings (przez gateway), testy architektoniczne (np. `depguard`), 2 ADR-y, sprawozdanie.
+4 sesje. Kolejność wynika z zależności: scanning wysyła wyniki do findings, a policy pyta findings,
+więc findings jest pierwsze. Po każdej sesji: `make lint && make test`, kilka małych commitów,
+aktualizacja śladu prac (patrz CLAUDE.md).
+
+Ustalenia wspólne dla wszystkich sesji:
+
+- Endpointy między modułami mają prefiks `/internal/...` i **nie są wystawione w gatewayu**
+  (dostępne tylko w sieci Dockera).
+- Każdy nowy moduł: własny schemat w Postgresie (poza policy), trasy w gatewayu domyślnie chronione,
+  dostęp sprawdzany uprawnieniem (`findings:read`, `scans:create`...).
+- Wzór struktury jak w auth: `domain` / `app` / `postgres` / `httpapi` + testy w `test/unit` i `test/integration`.
+
+### Sesja 1: findings (rdzeń) — zamyka 3.0 i dużą część 4.0
+
+1. Domena: agregat `Finding` (status, severity, fingerprint, version, first/last seen, akceptacja ryzyka).
+   Reguły jako metody: `Acknowledge`, `AcceptRisk(reason, until, by)`, `RevokeAcceptance`,
+   `MarkResolved`, `Reopen`, wygasanie akceptacji. Tabela przejść, ręczne `resolved` = 422,
+   CRITICAL tylko z `findings:accept-critical`.
+2. Przyjęcie wyników skanu (`POST /internal/events`, zdarzenie `ScanCompleted`) w jednej transakcji:
+   deduplikacja po fingerprincie, nowe = `open`, brak w skanie = `resolved`, powrót = `open`,
+   wygasłe ryzyko = `open`, `processed_events` (duplikat zdarzenia nic nie robi), `repo_scan_state`.
+3. REST przez gateway: `GET /findings` (filtry: repo, status, severity), `GET /findings/{id}`,
+   `PATCH /findings/{id}/status` z `If-Match: <wersja>` (400 / 409 / 422).
+4. Testy: unit dla każdej reguły (+ i -), integracyjne dla każdego przypadku użycia,
+   **test 50 równoległych PATCH** (pytanie badawcze: oczekiwane 1 × 200 i 49 × 409).
+5. Testy architektoniczne: `depguard` w `.golangci.yml` (domena bez pgx/chi/net/http, moduły się nie importują).
+
+Gotowe, gdy: findings działa przez gateway, test 50 żądań przechodzi, `depguard` pilnuje granic.
+
+### Sesja 2: scanning + outbox — zamyka komunikację między modułami i niezawodność
+
+1. Model: `Resource`, `Violation`, `Scan`; port `Parser` (`Supports`, `Parse`) + parser Terraform
+   (`hashicorp/hcl/v2`); interfejs `Rule` + 4 reguły (S3 public-read, SG 0.0.0.0/0,
+   RDS publicly_accessible, EBS bez szyfrowania), każda z testem + i -.
+2. `POST /scans` (pliki w treści żądania, wymagany `Idempotency-Key`: ten sam klucz i treść = ta sama
+   odpowiedź, inna treść = 409; błąd parsowania = 400), `GET /scans/{id}`.
+3. W jednej transakcji: skan, naruszenia, klucz idempotentności i wiersz `outbox`.
+4. Relay: worker wysyła `outbox` do `findings /internal/events` z ponowieniami (co najmniej raz).
+5. Testy: idempotentność, outbox przy wyłączonym findings (zdarzenie czeka i dochodzi później),
+   end-to-end: skan → znaleziska.
+
+Gotowe, gdy: wysłany skan tworzy znaleziska, a powtórka i awaria findings niczego nie psują.
+
+### Sesja 3: policy + MCP — zamyka 4.0 w kodzie
+
+1. policy (bez bazy): progi z konfiguracji (env), `GET /gates/{scanId}` → pyta findings
+   (`GET /internal/...`: czy skan przetworzony, liczby otwartych CRITICAL i HIGH, z wygasłym ryzykiem
+   liczonym jako otwarte) → `PASS` / `FAIL` z powodami / `PENDING`.
+2. MCP w findings (oficjalne Go SDK, transport HTTP, trasa przez gateway): narzędzia `list_findings`,
+   `get_finding`, `triage_finding` wywołują **te same przypadki użycia** co REST (tylko inny adapter).
+3. OpenAPI dla każdego modułu (`api/<moduł>.yaml`), kontrakt sprawdzany testem.
+4. Testy: werdykty bramki (PASS, FAIL, PENDING), MCP end-to-end, te same reguły co REST.
+
+Gotowe, gdy: pełny scenariusz CI działa: skan → bramka PENDING → PASS/FAIL.
+
+### Sesja 4: dokumentacja i domknięcie — bez nowych funkcji
+
+1. 2 ADR-y (`docs/adr/`): outbox zamiast bezpośredniego REST, optimistic zamiast pessimistic locking.
+2. Sprawozdanie (do 5 stron + diagramy C4): gdzie i jak spełniamy każde wymaganie, reguły z miejscem
+   w kodzie i testem, wynik pytania badawczego, zmiany względem zgłoszenia.
+3. README: scenariusz demo krok po kroku (curl albo skrypt).
+4. Przegląd całości (`/code-review`), porządki, ostatnia aktualizacja dokumentów.
+5. Opcjonalnie, jeśli zostanie czas: klient `cmd/scanctl` + przykład użycia w GitHub Actions.
 
 ## Otwarte sprawy
 
