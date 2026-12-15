@@ -25,12 +25,13 @@ Ostatnia aktualizacja: 2026-12-15, gałąź `Gateway-Auth`.
 | Roli `analyst` nie da się usunąć (422)                                                       | dostaje ją każdy nowy użytkownik                                                                          |
 | Własny prosty mechanizm migracji zamiast biblioteki                                          | ok. 50 linii, każdy plik w transakcji i tylko raz                                                         |
 
-## Różnice względem `ignore/PROJEKT.md` (do uaktualnienia w dokumentacji)
+## Zmiany względem pierwotnego planu (naniesione w `ignore/PROJEKT.md` i `ignore/ZAKRES_PRAC.txt`)
 
 - Auth ma rejestrację i API do zarządzania rolami (plan zakładał tylko seed).
 - Pełny RBAC zamiast tabeli `users` z rolą.
 - JWT weryfikuje tylko gateway (plan: gateway i moduły).
 - MCP ma przechodzić przez gateway (plan: bezpośrednio do findings).
+- `ignore/ZGLOSZENIE.txt` nie wspomina o administratorze i rejestracji (zgłoszenie już wysłane, nie zmieniamy).
 
 ## Następne kroki
 

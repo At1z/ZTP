@@ -6,7 +6,17 @@ System przyjmuje pliki Terraform, wykrywa naruszenia reguł bezpieczeństwa i za
 Pełny opis i wymagania na ocenę leżą lokalnie (poza gitem) w `ignore/PROJEKT.md` i `ignore/WYMAGANIA.md`.
 Czytaj je przed pracą nad nowym modułem.
 
-Stan prac, decyzje i kolejne kroki: @docs/STATUS.md. **Aktualizuj go na koniec każdej sesji.**
+Stan prac, decyzje i kolejne kroki: @docs/STATUS.md.
+
+**Na koniec każdej sesji** (albo po skończeniu większego kroku) zaktualizuj ślad prac:
+
+- `docs/STATUS.md`: co zrobione, nowe decyzje z uzasadnieniem, następne kroki,
+- `ignore/PROJEKT.md`: opis modułów, przepływ, dane, odhaczone „Kolejne kroki” i wpis w „Dziennik prac”,
+- `ignore/ZAKRES_PRAC.txt`: model, reguły i przypadki użycia modułów (oznacz `[ZROBIONE]`),
+- `ignore/REALIZACJA_WYMAGAN.txt`: znaczniki `[x]` / `[~]` / `[ ]` przy wymaganiach,
+- `ignore/POZA_ZAKRESEM.txt`: to, co świadomie pominęliśmy,
+- `ignore/ZGLOSZENIE.txt` i `ignore/WYMAGANIA.md` zostawiamy bez zmian (wysłane zgłoszenie i treść wymagań);
+  wyjątek: checkboxy w `WYMAGANIA.md`.
 
 ## Komunikacja
 
