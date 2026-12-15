@@ -28,7 +28,7 @@ func NewRouter(routes Routes, verifier TokenVerifier) (http.Handler, error) {
 	}
 
 	r := chi.NewRouter()
-	r.Use(middleware.RequestID, middleware.RealIP, middleware.Logger, middleware.Recoverer)
+	r.Use(middleware.RequestID, middleware.Logger, middleware.Recoverer)
 	r.Use(clearIdentity)
 
 	r.Get("/health", httpserver.Health)

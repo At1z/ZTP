@@ -13,10 +13,10 @@ import (
 	"iacscanner/internal/platform/identity"
 )
 
-const (
-	issuerName      = "iacscanner-auth"
-	MinSecretLength = 32
-)
+const issuerName = "iacscanner-auth"
+
+// MinSecretLength is the shortest accepted HS256 secret, in bytes.
+const MinSecretLength = 32
 
 type claims struct {
 	Permissions []string `json:"perms"`

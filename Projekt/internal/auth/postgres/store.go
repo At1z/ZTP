@@ -31,7 +31,7 @@ func Migrations() fs.FS {
 	return sub
 }
 
-// iamLockKey serialises IAM transactions, so two concurrent changes cannot
+// iamLockKey serializes IAM transactions, so two concurrent changes cannot
 // both pass the "at least one administrator" check.
 const iamLockKey = 7_201_001
 
@@ -77,6 +77,7 @@ func (s *Store) InTx(ctx context.Context, fn func(app.Store) error) error {
 	})
 }
 
+// CreateUser stores a new user; a taken login is a conflict.
 func (s *Store) CreateUser(ctx context.Context, login, passwordHash string) (domain.User, error) {
 	user := domain.User{Login: login, PasswordHash: passwordHash}
 	err := s.q.QueryRow(ctx,
@@ -88,6 +89,7 @@ func (s *Store) CreateUser(ctx context.Context, login, passwordHash string) (dom
 	return user, err
 }
 
+// UserByLogin finds a user by login.
 func (s *Store) UserByLogin(ctx context.Context, login string) (domain.User, error) {
 	var user domain.User
 	err := s.q.QueryRow(ctx,
@@ -99,6 +101,7 @@ func (s *Store) UserByLogin(ctx context.Context, login string) (domain.User, err
 	return user, err
 }
 
+// ListUsers returns all users with their roles, ordered by id.
 func (s *Store) ListUsers(ctx context.Context) ([]domain.UserSummary, error) {
 	rows, err := s.q.Query(ctx, `
 		SELECT u.id, u.login,
@@ -117,6 +120,7 @@ func (s *Store) ListUsers(ctx context.Context) ([]domain.UserSummary, error) {
 	})
 }
 
+// PermissionsOfUser returns the permissions granted by all roles of the user.
 func (s *Store) PermissionsOfUser(ctx context.Context, userID int64) ([]string, error) {
 	rows, err := s.q.Query(ctx, `
 		SELECT DISTINCT rp.permission_name
@@ -130,6 +134,7 @@ func (s *Store) PermissionsOfUser(ctx context.Context, userID int64) ([]string, 
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
+// CountUsersWithPermission counts users holding the permission through any role.
 func (s *Store) CountUsersWithPermission(ctx context.Context, permission string) (int, error) {
 	var n int
 	err := s.q.QueryRow(ctx, `
@@ -140,6 +145,7 @@ func (s *Store) CountUsersWithPermission(ctx context.Context, permission string)
 	return n, err
 }
 
+// CreateRole stores a role without permissions.
 func (s *Store) CreateRole(ctx context.Context, name string) error {
 	_, err := s.q.Exec(ctx, `INSERT INTO auth.roles (name) VALUES ($1)`, name)
 	if hasCode(err, codeUniqueViolation) {
@@ -148,10 +154,12 @@ func (s *Store) CreateRole(ctx context.Context, name string) error {
 	return err
 }
 
+// DeleteRole removes a role together with its assignments.
 func (s *Store) DeleteRole(ctx context.Context, name string) error {
 	return s.deleteOne(ctx, "role not found", `DELETE FROM auth.roles WHERE name = $1`, name)
 }
 
+// ListRoles returns all roles with their permissions, ordered by name.
 func (s *Store) ListRoles(ctx context.Context) ([]domain.Role, error) {
 	rows, err := s.q.Query(ctx, `
 		SELECT r.name,
@@ -170,6 +178,7 @@ func (s *Store) ListRoles(ctx context.Context) ([]domain.Role, error) {
 	})
 }
 
+// CreatePermission stores a permission.
 func (s *Store) CreatePermission(ctx context.Context, name string) error {
 	_, err := s.q.Exec(ctx, `INSERT INTO auth.permissions (name) VALUES ($1)`, name)
 	if hasCode(err, codeUniqueViolation) {
@@ -178,10 +187,12 @@ func (s *Store) CreatePermission(ctx context.Context, name string) error {
 	return err
 }
 
+// DeletePermission removes a permission from the system and from every role.
 func (s *Store) DeletePermission(ctx context.Context, name string) error {
 	return s.deleteOne(ctx, "permission not found", `DELETE FROM auth.permissions WHERE name = $1`, name)
 }
 
+// ListPermissions returns all permission names, ordered by name.
 func (s *Store) ListPermissions(ctx context.Context) ([]string, error) {
 	rows, err := s.q.Query(ctx, `SELECT name FROM auth.permissions ORDER BY name`)
 	if err != nil {
@@ -190,6 +201,7 @@ func (s *Store) ListPermissions(ctx context.Context) ([]string, error) {
 	return pgx.CollectRows(rows, pgx.RowTo[string])
 }
 
+// GrantPermission adds a permission to a role; granting it again does nothing.
 func (s *Store) GrantPermission(ctx context.Context, role, permission string) error {
 	_, err := s.q.Exec(ctx, `
 		INSERT INTO auth.role_permissions (role_name, permission_name) VALUES ($1, $2)
@@ -197,11 +209,13 @@ func (s *Store) GrantPermission(ctx context.Context, role, permission string) er
 	return translateMissingReference(err)
 }
 
+// RevokePermission removes a permission from a role.
 func (s *Store) RevokePermission(ctx context.Context, role, permission string) error {
 	return s.deleteOne(ctx, "role does not have this permission",
 		`DELETE FROM auth.role_permissions WHERE role_name = $1 AND permission_name = $2`, role, permission)
 }
 
+// AssignRole gives a role to a user; assigning it again does nothing.
 func (s *Store) AssignRole(ctx context.Context, userID int64, role string) error {
 	_, err := s.q.Exec(ctx, `
 		INSERT INTO auth.user_roles (user_id, role_name) VALUES ($1, $2)
@@ -209,6 +223,7 @@ func (s *Store) AssignRole(ctx context.Context, userID int64, role string) error
 	return translateMissingReference(err)
 }
 
+// RevokeRole takes a role away from a user.
 func (s *Store) RevokeRole(ctx context.Context, userID int64, role string) error {
 	return s.deleteOne(ctx, "user does not have this role",
 		`DELETE FROM auth.user_roles WHERE user_id = $1 AND role_name = $2`, userID, role)

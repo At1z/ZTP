@@ -1,4 +1,4 @@
-// Package httpserver runs an HTTP server until the context is cancelled.
+// Package httpserver runs an HTTP server until the context is canceled.
 package httpserver
 
 import (

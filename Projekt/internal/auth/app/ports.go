@@ -11,7 +11,7 @@ import (
 // Store persists users, roles, permissions and their assignments.
 // Missing resources are reported as apperr.NotFound, duplicates as apperr.Conflict.
 type Store interface {
-	// InTx runs fn in one transaction; IAM changes in InTx are serialised.
+	// InTx runs fn in one transaction; IAM changes in InTx are serialized.
 	InTx(ctx context.Context, fn func(Store) error) error
 
 	CreateUser(ctx context.Context, login, passwordHash string) (domain.User, error)

@@ -40,7 +40,7 @@ func TestGatewayForwardsWithUnchangedPathAndStatus(t *testing.T) {
 
 	resp := send(t, http.MethodPost, gw.URL+"/auth/login?x=1", nil)
 
-	if resp.StatusCode != http.StatusTeapot || readBody(t, resp) != "from auth" {
+	if resp.StatusCode != http.StatusTeapot || resp.Body != "from auth" {
 		t.Errorf("response = %d, want upstream response", resp.StatusCode)
 	}
 	if got := auth.last(t); got.path != "/auth/login?x=1" || got.header.Get("X-Forwarded-For") == "" {
@@ -247,7 +247,13 @@ func issue(t *testing.T, key []byte, id identity.Identity) string {
 	return raw
 }
 
-func send(t *testing.T, method, url string, header http.Header) *http.Response {
+type reply struct {
+	StatusCode int
+	Header     http.Header
+	Body       string
+}
+
+func send(t *testing.T, method, url string, header http.Header) reply {
 	t.Helper()
 	req, err := http.NewRequest(method, url, nil)
 	if err != nil {
@@ -260,15 +266,10 @@ func send(t *testing.T, method, url string, header http.Header) *http.Response {
 	if err != nil {
 		t.Fatalf("%s %s: %v", method, url, err)
 	}
-	t.Cleanup(func() { resp.Body.Close() })
-	return resp
-}
-
-func readBody(t *testing.T, resp *http.Response) string {
-	t.Helper()
+	defer resp.Body.Close()
 	b, err := io.ReadAll(resp.Body)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(b)
+	return reply{StatusCode: resp.StatusCode, Header: resp.Header, Body: string(b)}
 }

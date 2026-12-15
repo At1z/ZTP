@@ -1,0 +1,58 @@
+version: "2"
+
+run:
+  tests: true
+
+formatters:
+  enable:
+    - gofumpt # stricter gofmt
+    - goimports # import groups: std, third-party, this module
+  settings:
+    gofumpt:
+      module-path: iacscanner
+    goimports:
+      local-prefixes:
+        - iacscanner
+
+linters:
+  # standard set: errcheck, govet, ineffassign, staticcheck, unused
+  default: standard
+  enable:
+    - bodyclose # HTTP response bodies are closed
+    - copyloopvar
+    - errorlint # errors compared with errors.Is / errors.As
+    - gocritic
+    - intrange
+    - misspell
+    - nolintlint # //nolint must be specific and justified
+    - revive # naming and style conventions
+    - rowserrcheck # pgx rows errors are checked
+    - sqlclosecheck
+    - unconvert
+    - unparam
+    - usestdlibvars
+  settings:
+    misspell:
+      locale: US
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    revive:
+      rules:
+        - name: exported
+          arguments: [disableStutteringCheck]
+        - name: package-comments
+        - name: var-naming
+        - name: receiver-naming
+        - name: error-strings
+        - name: error-naming
+        - name: indent-error-flow
+        - name: unused-parameter
+  exclusions:
+    presets:
+      - std-error-handling
+    rules:
+      # Test helpers often take parameters that are constant in current tests.
+      - path: ^test/
+        linters:
+          - unparam

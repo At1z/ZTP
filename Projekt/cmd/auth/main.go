@@ -1,3 +1,4 @@
+// Command auth runs the auth module: registration, login and role management.
 package main
 
 import (

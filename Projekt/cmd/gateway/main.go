@@ -1,3 +1,4 @@
+// Command gateway runs the single entry point that authenticates callers and routes requests.
 package main
 
 import (

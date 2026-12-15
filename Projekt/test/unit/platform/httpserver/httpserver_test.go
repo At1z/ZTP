@@ -10,7 +10,7 @@ import (
 	"iacscanner/internal/platform/httpserver"
 )
 
-func TestRunServesUntilContextCancelled(t *testing.T) {
+func TestRunServesUntilContextCanceled(t *testing.T) {
 	addr := freeAddr(t)
 	ctx, cancel := context.WithCancel(context.Background())
 
@@ -26,7 +26,7 @@ func TestRunServesUntilContextCancelled(t *testing.T) {
 			t.Fatalf("Run() error = %v, want nil after graceful shutdown", err)
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("Run() did not return after context was cancelled")
+		t.Fatal("Run() did not return after context was canceled")
 	}
 }
 
