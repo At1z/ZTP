@@ -1,8 +1,0 @@
-ŚWIADOMIE POZA ZAKRESEM
-
-- Interfejs użytkownika: brak frontendu, tylko REST i MCP.
-- Powiadomienia: e-mail, Slack itp. o nowych znaleziskach.
-- Pełna analiza Terraform: zmienne, moduły, terraform plan. Inne formaty (Kubernetes, CloudFormation).
-- Zarządzanie politykami: osobne progi dla repozytoriów i ich edycja (jedna polityka w konfiguracji).
-- Raporty, statystyki i historia trendów.
-- Automatyczne naprawy i sugestie poprawek w kodzie.

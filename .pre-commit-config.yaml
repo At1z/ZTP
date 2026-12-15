@@ -1,0 +1,47 @@
+# Hooks run on every commit: `pre-commit install` once, then commit as usual.
+# Run on everything: `pre-commit run --all-files`.
+# Labs are left as they are; only the project is checked.
+files: ^Projekt/
+exclude: ^Projekt/ignore/
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+      - id: end-of-file-fixer
+      - id: mixed-line-ending
+        args: [--fix=lf]
+      - id: check-yaml
+      - id: check-json
+      - id: check-merge-conflict
+      - id: check-added-large-files
+
+  - repo: https://github.com/rbubley/mirrors-prettier
+    rev: v3.6.2
+    hooks:
+      - id: prettier
+        types_or: [markdown, yaml, json]
+
+  # Go tools run from the module directory and need golangci-lint and go on PATH.
+  - repo: local
+    hooks:
+      - id: go-mod-tidy
+        name: go mod tidy
+        language: system
+        entry: bash -c 'cd Projekt && go mod tidy -diff'
+        files: ^Projekt/(go\.(mod|sum)|.*\.go)$
+        pass_filenames: false
+      - id: golangci-lint-fmt
+        name: golangci-lint fmt
+        language: system
+        entry: bash -c 'cd Projekt && golangci-lint fmt'
+        types: [go]
+        pass_filenames: false
+      - id: golangci-lint
+        name: golangci-lint run
+        language: system
+        entry: bash -c 'cd Projekt && golangci-lint run'
+        types: [go]
+        pass_filenames: false
