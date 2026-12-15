@@ -51,3 +51,16 @@ Przy pierwszym starcie tworzony jest administrator z `ADMIN_LOGIN` / `ADMIN_PASS
 
 Błędy: 400 złe dane, 401 brak lub zły login, 403 brak uprawnienia, 404 brak zasobu,
 409 duplikat, 422 naruszona reguła (np. usunięcie ostatniego administratora).
+
+## Gateway i uwierzytelnianie
+
+Gateway (`:8080`) weryfikuje JWT dla każdej trasy poza publicznymi
+(`POST /auth/register`, `POST /auth/login`, `GET /auth/health`, `GET /health`).
+Moduły nie dostają tokena, tylko nagłówki `X-User-Id` i `X-User-Permissions` ustawione
+przez gateway. Te same nagłówki wysłane przez klienta są zawsze usuwane.
+
+```sh
+TOKEN=$(curl -s -X POST localhost:8080/auth/login \
+  -d '{"login":"admin","password":"admin-password"}' | jq -r .access_token)
+curl -H "Authorization: Bearer $TOKEN" localhost:8080/auth/roles
+```

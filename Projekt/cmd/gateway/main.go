@@ -10,6 +10,7 @@ import (
 	"iacscanner/internal/gateway"
 	"iacscanner/internal/platform/config"
 	"iacscanner/internal/platform/httpserver"
+	"iacscanner/internal/platform/token"
 )
 
 func main() {
@@ -27,8 +28,16 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	secret, err := config.MustEnv("JWT_SECRET")
+	if err != nil {
+		return err
+	}
 
-	router, err := gateway.NewRouter(gateway.Routes{AuthURL: authURL})
+	verifier, err := token.NewVerifier([]byte(secret))
+	if err != nil {
+		return err
+	}
+	router, err := gateway.NewRouter(gateway.Routes{AuthURL: authURL}, verifier)
 	if err != nil {
 		return err
 	}

@@ -7,28 +7,22 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"sync"
 	"testing"
-	"time"
 
 	"iacscanner/internal/auth/app"
 	"iacscanner/internal/auth/domain"
-	"iacscanner/internal/auth/httpapi"
-	authdb "iacscanner/internal/auth/postgres"
 	"iacscanner/internal/platform/identity"
-	"iacscanner/internal/platform/postgres"
 	"iacscanner/internal/platform/token"
+	"iacscanner/test/integration/authserver"
 	"iacscanner/test/integration/testdb"
 )
 
 const (
-	adminLogin    = "admin"
-	adminPassword = "admin-password"
+	adminLogin    = authserver.AdminLogin
+	adminPassword = authserver.AdminPassword
 )
-
-var secret = []byte("integration-test-secret-0123456789abc")
 
 func TestMain(m *testing.M) { os.Exit(testdb.Main(m)) }
 
@@ -304,26 +298,8 @@ type api struct {
 // newAPI starts the auth module on its own fresh database, with the first administrator created.
 func newAPI(t *testing.T) *api {
 	t.Helper()
-	ctx := context.Background()
-	pool := testdb.NewPool(t)
-	if err := postgres.Migrate(ctx, pool, authdb.Schema, authdb.Migrations()); err != nil {
-		t.Fatal(err)
-	}
-	issuer, err := token.NewIssuer(secret, 10*time.Minute)
-	if err != nil {
-		t.Fatal(err)
-	}
-	verifier, err := token.NewVerifier(secret)
-	if err != nil {
-		t.Fatal(err)
-	}
-	svc := app.NewService(authdb.NewStore(pool), issuer)
-	if err := svc.EnsureAdministrator(ctx, adminLogin, adminPassword); err != nil {
-		t.Fatal(err)
-	}
-	srv := httptest.NewServer(httpapi.NewRouter(svc))
-	t.Cleanup(srv.Close)
-	return &api{url: srv.URL, svc: svc, verifier: verifier}
+	srv := authserver.Start(t)
+	return &api{url: srv.URL, svc: srv.Service, verifier: authserver.Verifier(t)}
 }
 
 // rawBody is sent as is, e.g. to test malformed JSON.

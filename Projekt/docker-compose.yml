@@ -1,3 +1,7 @@
+# Shared by auth (signs tokens) and gateway (verifies them).
+# Development default; override JWT_SECRET in .env outside local runs.
+x-jwt-secret: &jwt-secret ${JWT_SECRET:-dev-only-jwt-secret-change-me-0123456789}
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -20,8 +24,8 @@ services:
         SERVICE: auth
     environment:
       DATABASE_URL: postgres://iacscanner:iacscanner@postgres:5432/iacscanner?sslmode=disable
+      JWT_SECRET: *jwt-secret
       # Development defaults; override them in .env outside local runs.
-      JWT_SECRET: ${JWT_SECRET:-dev-only-jwt-secret-change-me-0123456789}
       ADMIN_LOGIN: ${ADMIN_LOGIN:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin-password}
     depends_on:
@@ -36,6 +40,7 @@ services:
         SERVICE: gateway
     environment:
       AUTH_URL: http://auth:8080
+      JWT_SECRET: *jwt-secret
     ports:
       - "8080:8080"
     depends_on:

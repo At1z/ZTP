@@ -1,4 +1,5 @@
-// Package gateway is the single REST entry point that routes requests to modules.
+// Package gateway is the single REST entry point: it authenticates callers
+// and routes requests to modules.
 package gateway
 
 import (
@@ -18,8 +19,9 @@ type Routes struct {
 	AuthURL string
 }
 
-// NewRouter builds the gateway router that forwards requests to modules.
-func NewRouter(routes Routes) (http.Handler, error) {
+// NewRouter builds the gateway router. Every route requires a valid token
+// unless it is listed as public here.
+func NewRouter(routes Routes, verifier TokenVerifier) (http.Handler, error) {
 	authProxy, err := newProxy(routes.AuthURL)
 	if err != nil {
 		return nil, fmt.Errorf("auth route: %w", err)
@@ -27,9 +29,19 @@ func NewRouter(routes Routes) (http.Handler, error) {
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, middleware.RealIP, middleware.Logger, middleware.Recoverer)
+	r.Use(clearIdentity)
 
 	r.Get("/health", httpserver.Health)
-	r.Mount("/auth", authProxy)
+
+	// Public: a caller without a token can only get one.
+	r.Post("/auth/register", authProxy.ServeHTTP)
+	r.Post("/auth/login", authProxy.ServeHTTP)
+	r.Get("/auth/health", authProxy.ServeHTTP)
+
+	r.Group(func(r chi.Router) {
+		r.Use(authenticate(verifier))
+		r.Mount("/auth", authProxy)
+	})
 
 	return r, nil
 }
