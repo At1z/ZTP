@@ -1,0 +1,41 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: iacscanner
+      POSTGRES_PASSWORD: iacscanner
+      POSTGRES_DB: iacscanner
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U iacscanner -d iacscanner"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  auth:
+    build:
+      context: .
+      args:
+        SERVICE: auth
+    environment:
+      DATABASE_URL: postgres://iacscanner:iacscanner@postgres:5432/iacscanner?sslmode=disable&search_path=auth
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # The only service with a published port: every request enters through the gateway.
+  gateway:
+    build:
+      context: .
+      args:
+        SERVICE: gateway
+    environment:
+      AUTH_URL: http://auth:8080
+    ports:
+      - "8080:8080"
+    depends_on:
+      - auth
+
+volumes:
+  pgdata:
