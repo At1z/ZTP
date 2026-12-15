@@ -6,13 +6,18 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
-	"github.com/go-chi/chi/v5"
-
+	"iacscanner/internal/auth/app"
+	"iacscanner/internal/auth/httpapi"
+	authdb "iacscanner/internal/auth/postgres"
 	"iacscanner/internal/platform/config"
 	"iacscanner/internal/platform/httpserver"
 	"iacscanner/internal/platform/postgres"
+	"iacscanner/internal/platform/token"
 )
+
+const tokenTTL = 10 * time.Minute
 
 func main() {
 	if err := run(); err != nil {
@@ -29,6 +34,18 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	secret, err := config.MustEnv("JWT_SECRET")
+	if err != nil {
+		return err
+	}
+	adminLogin, err := config.MustEnv("ADMIN_LOGIN")
+	if err != nil {
+		return err
+	}
+	adminPassword, err := config.MustEnv("ADMIN_PASSWORD")
+	if err != nil {
+		return err
+	}
 
 	pool, err := postgres.Connect(ctx, dbURL)
 	if err != nil {
@@ -36,8 +53,18 @@ func run() error {
 	}
 	defer pool.Close()
 
-	r := chi.NewRouter()
-	r.Get("/auth/health", httpserver.Health)
+	if err := postgres.Migrate(ctx, pool, authdb.Schema, authdb.Migrations()); err != nil {
+		return err
+	}
 
-	return httpserver.Run(ctx, config.Env("HTTP_ADDR", ":8080"), r)
+	issuer, err := token.NewIssuer([]byte(secret), tokenTTL)
+	if err != nil {
+		return err
+	}
+	svc := app.NewService(authdb.NewStore(pool), issuer)
+	if err := svc.EnsureAdministrator(ctx, adminLogin, adminPassword); err != nil {
+		return err
+	}
+
+	return httpserver.Run(ctx, config.Env("HTTP_ADDR", ":8080"), httpapi.NewRouter(svc))
 }

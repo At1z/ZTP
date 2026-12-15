@@ -1,0 +1,62 @@
+// Package httpjson reads and writes JSON over HTTP and maps errors to statuses.
+package httpjson
+
+import (
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+
+	"iacscanner/internal/platform/apperr"
+)
+
+const maxBodyBytes = 1 << 20
+
+// Decode reads a JSON body into dst and rejects unknown fields.
+func Decode(w http.ResponseWriter, r *http.Request, dst any) error {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(dst); err != nil {
+		return apperr.Invalid("malformed JSON body: " + err.Error())
+	}
+	return nil
+}
+
+// Write sends v as JSON with the given status.
+func Write(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+// WriteError sends {"error": "..."} with the status matching the error kind.
+// Errors of unknown kind are logged and hidden behind a generic message.
+func WriteError(w http.ResponseWriter, err error) {
+	status := StatusOf(err)
+	msg := err.Error()
+	if status == http.StatusInternalServerError {
+		slog.Error("internal error", "err", err)
+		msg = "internal error"
+	}
+	Write(w, status, map[string]string{"error": msg})
+}
+
+// StatusOf returns the HTTP status for the kind of err.
+func StatusOf(err error) int {
+	switch {
+	case errors.Is(err, apperr.ErrInvalid):
+		return http.StatusBadRequest
+	case errors.Is(err, apperr.ErrUnauthenticated):
+		return http.StatusUnauthorized
+	case errors.Is(err, apperr.ErrForbidden):
+		return http.StatusForbidden
+	case errors.Is(err, apperr.ErrNotFound):
+		return http.StatusNotFound
+	case errors.Is(err, apperr.ErrConflict):
+		return http.StatusConflict
+	case errors.Is(err, apperr.ErrRuleViolation):
+		return http.StatusUnprocessableEntity
+	default:
+		return http.StatusInternalServerError
+	}
+}

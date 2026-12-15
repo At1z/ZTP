@@ -19,7 +19,11 @@ services:
       args:
         SERVICE: auth
     environment:
-      DATABASE_URL: postgres://iacscanner:iacscanner@postgres:5432/iacscanner?sslmode=disable&search_path=auth
+      DATABASE_URL: postgres://iacscanner:iacscanner@postgres:5432/iacscanner?sslmode=disable
+      # Development defaults; override them in .env outside local runs.
+      JWT_SECRET: ${JWT_SECRET:-dev-only-jwt-secret-change-me-0123456789}
+      ADMIN_LOGIN: ${ADMIN_LOGIN:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin-password}
     depends_on:
       postgres:
         condition: service_healthy
