@@ -1,18 +1,21 @@
-// End-to-end: client -> gateway -> auth module -> PostgreSQL.
+// End-to-end: client -> gateway -> auth and findings modules -> PostgreSQL.
 package gateway_test
 
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"testing"
+	"time"
 
 	"iacscanner/internal/gateway"
 	"iacscanner/internal/platform/identity"
 	"iacscanner/test/integration/authserver"
+	"iacscanner/test/integration/findingsserver"
 	"iacscanner/test/integration/testdb"
 )
 
@@ -60,21 +63,85 @@ func TestTamperedTokenIsRejected(t *testing.T) {
 		expect(t, http.StatusUnauthorized)
 }
 
+func TestAnalystTriagesScannedFindingThroughGateway(t *testing.T) {
+	t.Parallel()
+	gw := newGateway(t)
+	gw.call(t, http.MethodPost, "/auth/register", `{"login":"alice","password":"alice-password"}`, nil).
+		expect(t, http.StatusCreated)
+	token := gw.login(t, "alice", "alice-password")
+	gw.deliverScan(t, `[{"rule_id":"S3_PUBLIC_READ","severity":"HIGH","file":"main.tf","resource":"aws_s3_bucket.logs","message":"public"}]`)
+
+	resp := gw.call(t, http.MethodGet, "/findings?status=open", "", bearer(token))
+	resp.expect(t, http.StatusOK)
+	var list []struct {
+		ID      int64 `json:"id"`
+		Version int64 `json:"version"`
+	}
+	if err := json.Unmarshal(resp.body, &list); err != nil || len(list) != 1 {
+		t.Fatalf("findings = %s, want one", resp.body)
+	}
+
+	h := bearer(token)
+	h.Set("If-Match", `"1"`)
+	gw.call(t, http.MethodPatch, fmt.Sprintf("/findings/%d/status", list[0].ID), `{"status":"acknowledged"}`, h).
+		expect(t, http.StatusOK)
+	gw.call(t, http.MethodPatch, fmt.Sprintf("/findings/%d/status", list[0].ID), `{"status":"acknowledged"}`, h).
+		expect(t, http.StatusConflict)
+}
+
+func TestFindingsNeedTokenAndPermission(t *testing.T) {
+	t.Parallel()
+	gw := newGateway(t)
+	admin := gw.login(t, authserver.AdminLogin, authserver.AdminPassword) // iam:manage only
+
+	gw.call(t, http.MethodGet, "/findings", "", nil).expect(t, http.StatusUnauthorized)
+	gw.call(t, http.MethodGet, "/findings", "", bearer(admin)).expect(t, http.StatusForbidden)
+}
+
+func TestInternalEventsAreNotReachableThroughGateway(t *testing.T) {
+	t.Parallel()
+	gw := newGateway(t)
+	token := gw.login(t, authserver.AdminLogin, authserver.AdminPassword)
+
+	gw.call(t, http.MethodPost, "/internal/events", `{}`, bearer(token)).expect(t, http.StatusNotFound)
+}
+
 // --- helpers ---
 
-type testGateway struct{ url string }
+type testGateway struct {
+	url         string
+	findingsURL string // direct access, as scanning has inside the Docker network
+}
 
-// newGateway starts the real auth module and the gateway in front of it.
+// newGateway starts the real auth and findings modules and the gateway in front of them.
 func newGateway(t *testing.T) *testGateway {
 	t.Helper()
 	auth := authserver.Start(t)
-	router, err := gateway.NewRouter(gateway.Routes{AuthURL: auth.URL}, authserver.Verifier(t))
+	findings := findingsserver.Start(t)
+	router, err := gateway.NewRouter(
+		gateway.Routes{AuthURL: auth.URL, FindingsURL: findings.URL}, authserver.Verifier(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(router)
 	t.Cleanup(srv.Close)
-	return &testGateway{url: srv.URL}
+	return &testGateway{url: srv.URL, findingsURL: findings.URL}
+}
+
+// deliverScan sends a ScanCompleted event straight to findings, as the scanning module will.
+func (g *testGateway) deliverScan(t *testing.T, violations string) {
+	t.Helper()
+	body := fmt.Sprintf(`{"event_id":"e1","type":"ScanCompleted","scan_id":"s1","repository":"acme/infra",`+
+		`"scanned_at":%q,"violations":%s}`, time.Now().UTC().Format(time.RFC3339), violations)
+	resp, err := http.Post(g.findingsURL+"/internal/events", "application/json", bytes.NewBufferString(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		b, _ := io.ReadAll(resp.Body)
+		t.Fatalf("deliver scan: status %d: %s", resp.StatusCode, b)
+	}
 }
 
 type response struct {
