@@ -1,0 +1,17 @@
+meta {
+  name: No token - 401
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/findings
+  body: none
+  auth: none
+}
+
+tests {
+  test("status 401", function () {
+    expect(res.getStatus()).to.equal(401);
+  });
+}

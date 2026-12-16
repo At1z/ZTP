@@ -1,0 +1,25 @@
+meta {
+  name: HIGH is reopened
+  type: http
+  seq: 19
+}
+
+get {
+  url: {{baseUrl}}/findings/{{highId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{analystToken}}
+}
+
+tests {
+  test("status 200", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+
+  test("same finding open again", function () {
+    expect(res.getBody().status).to.equal("open");
+  });
+}

@@ -1,0 +1,41 @@
+meta {
+  name: Acknowledge
+  type: http
+  seq: 6
+}
+
+patch {
+  url: {{baseUrl}}/findings/{{highId}}/status
+  body: json
+  auth: bearer
+}
+
+headers {
+  If-Match: "{{highVersion}}"
+}
+
+auth:bearer {
+  token: {{analystToken}}
+}
+
+body:json {
+  {
+    "status": "acknowledged"
+  }
+}
+
+script:post-response {
+  bru.setVar("staleVersion", bru.getVar("highVersion"));
+  bru.setVar("highVersion", res.getBody().version);
+}
+
+tests {
+  test("status 200", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+
+  test("acknowledged, version raised", function () {
+    expect(res.getBody().status).to.equal("acknowledged");
+    expect(res.getBody().version).to.equal(Number(bru.getVar("staleVersion")) + 1);
+  });
+}

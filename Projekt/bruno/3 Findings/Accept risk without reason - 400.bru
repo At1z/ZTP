@@ -1,0 +1,36 @@
+meta {
+  name: Accept risk without reason - 400
+  type: http
+  seq: 9
+}
+
+patch {
+  url: {{baseUrl}}/findings/{{highId}}/status
+  body: json
+  auth: bearer
+}
+
+headers {
+  If-Match: "{{highVersion}}"
+}
+
+auth:bearer {
+  token: {{analystToken}}
+}
+
+body:json {
+  {
+    "status": "accepted_risk",
+    "until": "{{until}}"
+  }
+}
+
+script:pre-request {
+  bru.setVar("until", new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString());
+}
+
+tests {
+  test("status 400", function () {
+    expect(res.getStatus()).to.equal(400);
+  });
+}

@@ -1,0 +1,33 @@
+meta {
+  name: Accept risk in the past - 422
+  type: http
+  seq: 10
+}
+
+patch {
+  url: {{baseUrl}}/findings/{{highId}}/status
+  body: json
+  auth: bearer
+}
+
+headers {
+  If-Match: "{{highVersion}}"
+}
+
+auth:bearer {
+  token: {{analystToken}}
+}
+
+body:json {
+  {
+    "status": "accepted_risk",
+    "reason": "too late",
+    "until": "2020-01-01T00:00:00Z"
+  }
+}
+
+tests {
+  test("status 422", function () {
+    expect(res.getStatus()).to.equal(422);
+  });
+}

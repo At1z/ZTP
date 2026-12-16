@@ -1,0 +1,28 @@
+meta {
+  name: Register approver
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/auth/register
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "login": "{{approverLogin}}",
+    "password": "{{approverPassword}}"
+  }
+}
+
+tests {
+  test("status 201 or 409", function () {
+    expect([201, 409]).to.include(res.getStatus());
+  });
+}
+
+docs {
+  201 on the first run, 409 (login taken) on later runs.
+}

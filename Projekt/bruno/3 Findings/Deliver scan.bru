@@ -1,0 +1,47 @@
+meta {
+  name: Deliver scan (internal)
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{findingsUrl}}/internal/events
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "event_id": "{{eventId}}",
+    "type": "ScanCompleted",
+    "scan_id": "{{scanId}}",
+    "repository": "{{repo}}",
+    "scanned_at": "{{scannedAt}}",
+    "violations": [
+      { "rule_id": "S3_PUBLIC_READ", "severity": "HIGH", "file": "main.tf", "resource": "aws_s3_bucket.logs", "message": "S3 bucket is publicly readable" },
+      { "rule_id": "SG_OPEN_TO_WORLD", "severity": "CRITICAL", "file": "network.tf", "resource": "aws_security_group.web", "message": "Security group allows 0.0.0.0/0" }
+    ]
+  }
+}
+
+script:pre-request {
+  bru.setVar("repo", "acme/infra-" + Date.now()); // fresh repository on every run
+  const run = Date.now();
+  bru.setVar("eventId", "event-" + run);
+  bru.setVar("scanId", "scan-" + run);
+  bru.setVar("scannedAt", new Date().toISOString());
+}
+
+tests {
+  test("status 200", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+
+  test("applied", function () {
+    expect(res.getBody().outcome).to.equal("applied");
+  });
+}
+
+docs {
+  Needs `make findings-port`. Plays the scanning module: a ScanCompleted event with one HIGH and one CRITICAL violation.
+}

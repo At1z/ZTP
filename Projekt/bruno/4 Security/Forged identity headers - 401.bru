@@ -1,0 +1,26 @@
+meta {
+  name: Forged identity headers - 401
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/findings
+  body: none
+  auth: none
+}
+
+headers {
+  X-User-Id: 1
+  X-User-Permissions: findings:read
+}
+
+tests {
+  test("status 401", function () {
+    expect(res.getStatus()).to.equal(401);
+  });
+}
+
+docs {
+  The gateway drops identity headers sent by the client.
+}

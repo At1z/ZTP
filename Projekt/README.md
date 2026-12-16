@@ -152,6 +152,13 @@ curl -s -X PATCH localhost:8080/findings/1/status -H "Authorization: Bearer $TOK
   -H 'If-Match: "1"' -d '{"status":"acknowledged"}'          # 409: nieaktualna wersja
 ```
 
+### Bruno
+
+Kolekcja w `bruno/` (Bruno → Open Collection → wskaż folder `bruno`, środowisko `local`). Najpierw `make up`,
+a w drugim terminalu `make findings-port` (tymczasowo wystawia findings na `localhost:8081`, tylko do wysyłania
+zdarzeń `ScanCompleted`, bo gateway celowo nie wystawia `/internal`). Runner przechodzi cały scenariusz:
+logowanie i role, skan, deduplikacja, triage z 400/409/422, rozwiązanie i ponowne otwarcie, 401/403/404.
+
 Pytanie badawcze (50 równoległych PATCH z tą samą wersją):
 
 ```sh
