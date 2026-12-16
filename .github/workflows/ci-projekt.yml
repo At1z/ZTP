@@ -55,6 +55,9 @@ jobs:
           go-version-file: Projekt/go.mod
           cache-dependency-path: Projekt/go.sum
       - run: make test-integration
+        env:
+          # Ryuk (container cleanup) comes from Docker Hub; the runner is thrown away anyway.
+          TESTCONTAINERS_RYUK_DISABLED: "true"
 
   build:
     # Every service image builds, e.g. a new module is wired into docker-compose.yml correctly.

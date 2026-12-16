@@ -17,6 +17,10 @@ import (
 	"iacscanner/internal/platform/postgres"
 )
 
+// postgresImage is the official image from the AWS ECR Public mirror of Docker Hub,
+// so CI runners do not hit Docker Hub rate limits.
+const postgresImage = "public.ecr.aws/docker/library/postgres:17-alpine"
+
 var (
 	container *tcpostgres.PostgresContainer
 	databases atomic.Int64
@@ -26,7 +30,7 @@ var (
 // Call it from TestMain: os.Exit(testdb.Main(m)).
 func Main(m *testing.M) int {
 	ctx := context.Background()
-	c, err := tcpostgres.Run(ctx, "postgres:17-alpine",
+	c, err := tcpostgres.Run(ctx, postgresImage,
 		tcpostgres.WithDatabase("test"),
 		tcpostgres.WithUsername("test"),
 		tcpostgres.WithPassword("test"),
