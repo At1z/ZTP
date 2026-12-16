@@ -55,3 +55,10 @@ jobs:
           go-version-file: Projekt/go.mod
           cache-dependency-path: Projekt/go.sum
       - run: make test-integration
+
+  build:
+    # Every service image builds, e.g. a new module is wired into docker-compose.yml correctly.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose build
