@@ -84,6 +84,9 @@ test/integration/<ścieżka jak w internal>/   prawdziwy PostgreSQL (testcontain
   i może mieć `t.Parallel()`. Auth na potrzeby testów startuje `test/integration/authserver`.
 - Nazwy testów opisują zachowanie: `TestLastAdministratorCannotLoseIAMPermission`.
 
+Każdy nowy lub zmieniony endpoint uzupełniamy też w kolekcji Bruno (`bruno/<n> <Moduł>/`): żądanie z testami
+statusu i treści, tak żeby Runner przechodził cały scenariusz od góry do dołu.
+
 ## Narzędzia
 
 ```sh

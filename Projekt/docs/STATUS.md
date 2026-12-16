@@ -64,6 +64,9 @@ Ustalenia wspólne dla wszystkich sesji:
 - Każdy nowy moduł: własny schemat w Postgresie (poza policy), trasy w gatewayu domyślnie chronione,
   dostęp sprawdzany uprawnieniem (`findings:read`, `scans:create`...).
 - Wzór struktury jak w auth: `domain` / `app` / `postgres` / `httpapi` + testy w `test/unit` i `test/integration`.
+- **Kolekcja Bruno (`bruno/`) rośnie razem z API:** każdy nowy endpoint dostaje żądanie z testami
+  (sukces + typowe błędy) w folderze modułu, wpięte w scenariusz Runnera (zmienne `bru.setVar`).
+  W sesji 2 skan idzie przez `POST /scans` w gatewayu, więc „Deliver scan” i `make findings-port` przestaną być potrzebne.
 
 ### Sesja 1: findings (rdzeń) — zamyka 3.0 i dużą część 4.0 ✅ (2026-12-16)
 
