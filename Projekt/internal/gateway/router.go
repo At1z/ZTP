@@ -16,15 +16,20 @@ import (
 
 // Routes holds the base URLs of the modules behind the gateway.
 type Routes struct {
-	AuthURL string
+	AuthURL     string
+	FindingsURL string
 }
 
 // NewRouter builds the gateway router. Every route requires a valid token
-// unless it is listed as public here.
+// unless it is listed as public here. Module routes under /internal are never exposed.
 func NewRouter(routes Routes, verifier TokenVerifier) (http.Handler, error) {
 	authProxy, err := newProxy(routes.AuthURL)
 	if err != nil {
 		return nil, fmt.Errorf("auth route: %w", err)
+	}
+	findingsProxy, err := newProxy(routes.FindingsURL)
+	if err != nil {
+		return nil, fmt.Errorf("findings route: %w", err)
 	}
 
 	r := chi.NewRouter()
@@ -37,10 +42,12 @@ func NewRouter(routes Routes, verifier TokenVerifier) (http.Handler, error) {
 	r.Post("/auth/register", authProxy.ServeHTTP)
 	r.Post("/auth/login", authProxy.ServeHTTP)
 	r.Get("/auth/health", authProxy.ServeHTTP)
+	r.Get("/findings/health", findingsProxy.ServeHTTP)
 
 	r.Group(func(r chi.Router) {
 		r.Use(authenticate(verifier))
 		r.Mount("/auth", authProxy)
+		r.Mount("/findings", findingsProxy)
 	})
 
 	return r, nil
