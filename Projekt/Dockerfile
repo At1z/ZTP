@@ -1,5 +1,6 @@
 # One image definition for every service; pick it with --build-arg SERVICE=<name>.
-FROM golang:1.27-alpine AS build
+# Official images come from the AWS ECR Public mirror of Docker Hub: no Docker Hub rate limits in CI.
+FROM public.ecr.aws/docker/library/golang:1.27-alpine AS build
 ARG SERVICE
 WORKDIR /src
 COPY go.mod go.sum ./

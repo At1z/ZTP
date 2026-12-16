@@ -1,0 +1,25 @@
+meta {
+  name: HIGH is resolved
+  type: http
+  seq: 17
+}
+
+get {
+  url: {{baseUrl}}/findings/{{highId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{analystToken}}
+}
+
+tests {
+  test("status 200", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+
+  test("resolved by the scan", function () {
+    expect(res.getBody().status).to.equal("resolved");
+  });
+}

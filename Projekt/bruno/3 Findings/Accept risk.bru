@@ -1,0 +1,46 @@
+meta {
+  name: Accept risk
+  type: http
+  seq: 11
+}
+
+patch {
+  url: {{baseUrl}}/findings/{{highId}}/status
+  body: json
+  auth: bearer
+}
+
+headers {
+  If-Match: "{{highVersion}}"
+}
+
+auth:bearer {
+  token: {{analystToken}}
+}
+
+body:json {
+  {
+    "status": "accepted_risk",
+    "reason": "Bucket holds public assets only",
+    "until": "{{until}}"
+  }
+}
+
+script:pre-request {
+  bru.setVar("until", new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString());
+}
+
+script:post-response {
+  bru.setVar("highVersion", res.getBody().version);
+}
+
+tests {
+  test("status 200", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+
+  test("risk accepted", function () {
+    expect(res.getBody().status).to.equal("accepted_risk");
+    expect(res.getBody().risk_acceptance.reason).to.equal("Bucket holds public assets only");
+  });
+}

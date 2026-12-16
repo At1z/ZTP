@@ -17,9 +17,13 @@ var secret = []byte("unit-test-secret-0123456789abcdefgh")
 // --- routing ---
 
 func TestNewRouterRejectsInvalidModuleURL(t *testing.T) {
+	const valid = "http://127.0.0.1:1"
 	for _, url := range []string{"", "auth:8080", "://bad"} {
-		if _, err := gateway.NewRouter(gateway.Routes{AuthURL: url}, verifier(t)); err == nil {
+		if _, err := gateway.NewRouter(gateway.Routes{AuthURL: url, FindingsURL: valid}, verifier(t)); err == nil {
 			t.Errorf("NewRouter(AuthURL=%q) error = nil, want error", url)
+		}
+		if _, err := gateway.NewRouter(gateway.Routes{AuthURL: valid, FindingsURL: url}, verifier(t)); err == nil {
+			t.Errorf("NewRouter(FindingsURL=%q) error = nil, want error", url)
 		}
 	}
 }
@@ -70,6 +74,35 @@ func TestGatewayReturnsNotFoundForUnknownRoute(t *testing.T) {
 	}
 }
 
+func TestGatewayDoesNotExposeInternalModuleRoutes(t *testing.T) {
+	module := newUpstream(t)
+	gw := newGateway(t, module.URL)
+	token := issue(t, secret, identity.Identity{UserID: 1, Permissions: []string{"findings:read"}})
+
+	resp := send(t, http.MethodPost, gw.URL+"/internal/events", http.Header{"Authorization": {"Bearer " + token}})
+
+	if resp.StatusCode != http.StatusNotFound || module.calls() != 0 {
+		t.Errorf("status = %d, module calls = %d; want 404 and no call", resp.StatusCode, module.calls())
+	}
+}
+
+func TestGatewayRoutesFindingsWithIdentity(t *testing.T) {
+	module := newUpstream(t)
+	gw := newGateway(t, module.URL)
+	caller := identity.Identity{UserID: 3, Permissions: []string{"findings:read"}}
+
+	resp := send(t, http.MethodGet, gw.URL+"/findings?status=open",
+		http.Header{"Authorization": {"Bearer " + issue(t, secret, caller)}})
+
+	if resp.StatusCode != http.StatusTeapot {
+		t.Fatalf("status = %d, want it forwarded", resp.StatusCode)
+	}
+	got := module.last(t)
+	if id, ok := identity.FromHeaders(got.header); got.path != "/findings?status=open" || !ok || id.UserID != 3 {
+		t.Errorf("module got path %q, identity %+v", got.path, id)
+	}
+}
+
 // --- authentication ---
 
 func TestPublicRoutesNeedNoToken(t *testing.T) {
@@ -80,6 +113,7 @@ func TestPublicRoutesNeedNoToken(t *testing.T) {
 		{http.MethodPost, "/auth/register"},
 		{http.MethodPost, "/auth/login"},
 		{http.MethodGet, "/auth/health"},
+		{http.MethodGet, "/findings/health"},
 	} {
 		resp := send(t, route.method, gw.URL+route.path, nil)
 		if resp.StatusCode != http.StatusTeapot {
@@ -185,6 +219,7 @@ type upstream struct {
 }
 
 // newUpstream is a fake module that records requests and answers 418 "from auth".
+// Tests use it for every module behind the gateway.
 func newUpstream(t *testing.T) *upstream {
 	t.Helper()
 	u := &upstream{requests: make(chan received, 100)}
@@ -214,9 +249,10 @@ func (u *upstream) last(t *testing.T) received {
 
 func (u *upstream) calls() int { return len(u.requests) }
 
-func newGateway(t *testing.T, authURL string) *httptest.Server {
+// newGateway routes every module to moduleURL.
+func newGateway(t *testing.T, moduleURL string) *httptest.Server {
 	t.Helper()
-	router, err := gateway.NewRouter(gateway.Routes{AuthURL: authURL}, verifier(t))
+	router, err := gateway.NewRouter(gateway.Routes{AuthURL: moduleURL, FindingsURL: moduleURL}, verifier(t))
 	if err != nil {
 		t.Fatalf("NewRouter() error = %v", err)
 	}

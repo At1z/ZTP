@@ -1,0 +1,41 @@
+meta {
+  name: Accept CRITICAL as analyst - 422
+  type: http
+  seq: 14
+}
+
+patch {
+  url: {{baseUrl}}/findings/{{criticalId}}/status
+  body: json
+  auth: bearer
+}
+
+headers {
+  If-Match: "{{criticalVersion}}"
+}
+
+auth:bearer {
+  token: {{analystToken}}
+}
+
+body:json {
+  {
+    "status": "accepted_risk",
+    "reason": "Temporary exception",
+    "until": "{{until}}"
+  }
+}
+
+script:pre-request {
+  bru.setVar("until", new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString());
+}
+
+tests {
+  test("status 422", function () {
+    expect(res.getStatus()).to.equal(422);
+  });
+}
+
+docs {
+  CRITICAL needs findings:accept-critical (role approver).
+}

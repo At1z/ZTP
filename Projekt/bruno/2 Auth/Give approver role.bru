@@ -1,0 +1,25 @@
+meta {
+  name: Give approver role
+  type: http
+  seq: 6
+}
+
+put {
+  url: {{baseUrl}}/auth/roles/approver/users/{{approverId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+tests {
+  test("status 204", function () {
+    expect(res.getStatus()).to.equal(204);
+  });
+}
+
+docs {
+  Role approver adds findings:accept-critical.
+}

@@ -1,0 +1,25 @@
+meta {
+  name: Internal events through gateway - 404
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/internal/events
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{analystToken}}
+}
+
+body:json {
+  {}
+}
+
+tests {
+  test("status 404", function () {
+    expect(res.getStatus()).to.equal(404);
+  });
+}

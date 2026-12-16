@@ -29,6 +29,10 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	findingsURL, err := config.MustEnv("FINDINGS_URL")
+	if err != nil {
+		return err
+	}
 	secret, err := config.MustEnv("JWT_SECRET")
 	if err != nil {
 		return err
@@ -38,7 +42,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	router, err := gateway.NewRouter(gateway.Routes{AuthURL: authURL}, verifier)
+	router, err := gateway.NewRouter(gateway.Routes{AuthURL: authURL, FindingsURL: findingsURL}, verifier)
 	if err != nil {
 		return err
 	}

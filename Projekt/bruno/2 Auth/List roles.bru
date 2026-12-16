@@ -1,0 +1,21 @@
+meta {
+  name: List roles
+  type: http
+  seq: 8
+}
+
+get {
+  url: {{baseUrl}}/auth/roles
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+tests {
+  test("status 200", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+}

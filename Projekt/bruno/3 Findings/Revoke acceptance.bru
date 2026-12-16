@@ -1,0 +1,40 @@
+meta {
+  name: Revoke acceptance
+  type: http
+  seq: 13
+}
+
+patch {
+  url: {{baseUrl}}/findings/{{highId}}/status
+  body: json
+  auth: bearer
+}
+
+headers {
+  If-Match: "{{highVersion}}"
+}
+
+auth:bearer {
+  token: {{analystToken}}
+}
+
+body:json {
+  {
+    "status": "open"
+  }
+}
+
+script:post-response {
+  bru.setVar("highVersion", res.getBody().version);
+}
+
+tests {
+  test("status 200", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+
+  test("open again", function () {
+    expect(res.getBody().status).to.equal("open");
+    expect(res.getBody().risk_acceptance).to.be.undefined;
+  });
+}

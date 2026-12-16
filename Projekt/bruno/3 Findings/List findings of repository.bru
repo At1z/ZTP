@@ -1,0 +1,39 @@
+meta {
+  name: List findings of repository
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/findings?repository={{repo}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{analystToken}}
+}
+
+script:post-response {
+  const list = res.getBody();
+  const high = list.find((f) => f.severity === "HIGH");
+  const critical = list.find((f) => f.severity === "CRITICAL");
+  bru.setVar("highId", high.id);
+  bru.setVar("highVersion", high.version);
+  bru.setVar("criticalId", critical.id);
+  bru.setVar("criticalVersion", critical.version);
+}
+
+tests {
+  test("status 200", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+
+  test("two open findings, version 1", function () {
+    expect(res.getBody()).to.have.lengthOf(2);
+    res.getBody().forEach((f) => {
+      expect(f.status).to.equal("open");
+      expect(f.version).to.equal(1);
+    });
+  });
+}

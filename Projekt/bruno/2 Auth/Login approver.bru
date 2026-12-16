@@ -1,0 +1,32 @@
+meta {
+  name: Login approver
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/auth/login
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "login": "{{approverLogin}}",
+    "password": "{{approverPassword}}"
+  }
+}
+
+script:post-response {
+  bru.setVar("approverToken", res.getBody().access_token);
+}
+
+tests {
+  test("status 200", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+}
+
+docs {
+  Log in after getting the role: permissions are in the token.
+}

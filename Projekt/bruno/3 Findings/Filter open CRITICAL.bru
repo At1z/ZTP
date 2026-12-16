@@ -1,0 +1,25 @@
+meta {
+  name: Filter open CRITICAL
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/findings?repository={{repo}}&status=open&severity=CRITICAL
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{analystToken}}
+}
+
+tests {
+  test("status 200", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+
+  test("one finding", function () {
+    expect(res.getBody()).to.have.lengthOf(1);
+  });
+}
