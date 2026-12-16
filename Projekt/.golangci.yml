@@ -20,6 +20,7 @@ linters:
   enable:
     - bodyclose # HTTP response bodies are closed
     - copyloopvar
+    - depguard # architecture tests: layer and module boundaries
     - errorlint # errors compared with errors.Is / errors.As
     - gocritic
     - intrange
@@ -32,6 +33,83 @@ linters:
     - unparam
     - usestdlibvars
   settings:
+    depguard:
+      # Architecture rules. A file matching several rules must pass all of them.
+      rules:
+        domain-is-pure:
+          files: ["**/internal/*/domain/**"]
+          deny:
+            - pkg: net/http
+              desc: the domain does not know HTTP
+            - pkg: database/sql
+              desc: the domain does not know the database
+            - pkg: github.com/jackc/pgx
+              desc: the domain does not know the database
+            - pkg: github.com/go-chi/chi
+              desc: the domain does not know the router
+            - pkg: iacscanner/internal/platform/postgres
+              desc: the domain does not know the database
+            - pkg: iacscanner/internal/platform/httpjson
+              desc: the domain does not know HTTP
+            - pkg: iacscanner/internal/platform/identity
+              desc: the domain does not know HTTP headers
+            - pkg: iacscanner/internal/platform/httpserver
+              desc: the domain does not know HTTP
+        app-has-no-adapters:
+          files: ["**/internal/*/app/**"]
+          deny:
+            - pkg: net/http
+              desc: use cases are called by adapters, not tied to HTTP
+            - pkg: github.com/jackc/pgx
+              desc: use cases reach the database through the Store port
+            - pkg: github.com/go-chi/chi
+              desc: use cases are called by adapters, not tied to HTTP
+        platform-has-no-modules:
+          files: ["**/internal/platform/**"]
+          deny:
+            - pkg: iacscanner/internal/auth
+              desc: shared infrastructure holds no module logic
+            - pkg: iacscanner/internal/findings
+              desc: shared infrastructure holds no module logic
+            - pkg: iacscanner/internal/scanning
+              desc: shared infrastructure holds no module logic
+            - pkg: iacscanner/internal/policy
+              desc: shared infrastructure holds no module logic
+            - pkg: iacscanner/internal/gateway
+              desc: shared infrastructure holds no module logic
+        gateway-only-proxies:
+          files: ["**/internal/gateway/**"]
+          deny:
+            - pkg: iacscanner/internal/auth
+              desc: the gateway reaches modules over HTTP only
+            - pkg: iacscanner/internal/findings
+              desc: the gateway reaches modules over HTTP only
+            - pkg: iacscanner/internal/scanning
+              desc: the gateway reaches modules over HTTP only
+            - pkg: iacscanner/internal/policy
+              desc: the gateway reaches modules over HTTP only
+        auth-is-isolated:
+          files: ["**/internal/auth/**"]
+          deny:
+            - pkg: iacscanner/internal/findings
+              desc: modules talk over REST, not imports
+            - pkg: iacscanner/internal/scanning
+              desc: modules talk over REST, not imports
+            - pkg: iacscanner/internal/policy
+              desc: modules talk over REST, not imports
+            - pkg: iacscanner/internal/gateway
+              desc: modules talk over REST, not imports
+        findings-is-isolated:
+          files: ["**/internal/findings/**"]
+          deny:
+            - pkg: iacscanner/internal/auth
+              desc: modules talk over REST, not imports
+            - pkg: iacscanner/internal/scanning
+              desc: modules talk over REST, not imports
+            - pkg: iacscanner/internal/policy
+              desc: modules talk over REST, not imports
+            - pkg: iacscanner/internal/gateway
+              desc: modules talk over REST, not imports
     misspell:
       locale: US
     nolintlint:

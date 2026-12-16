@@ -1,7 +1,7 @@
 # Run `make` to list targets.
 .DEFAULT_GOAL := help
 
-SERVICES := auth gateway
+SERVICES := auth findings gateway
 GO_TEST  := go test -race -count=1
 
 .PHONY: help up down logs build test test-unit test-integration lint fmt tidy
