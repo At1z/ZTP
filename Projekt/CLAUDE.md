@@ -26,7 +26,7 @@ Stan prac, decyzje i kolejne kroki: @docs/STATUS.md.
 
 ## Architektura
 
-Moduły: `gateway`, `auth` (gotowe), `scanning`, `findings` (rdzeń), `policy`.
+Moduły: `gateway`, `auth`, `findings` (rdzeń) (gotowe), `scanning`, `policy`.
 
 ```
 cmd/<usługa>/main.go        start usługi: konfiguracja z env i złożenie zależności
@@ -39,7 +39,7 @@ internal/platform/          wspólna infrastruktura (bez logiki domenowej)
 ```
 
 - **Najpierw moduł, w nim warstwy.** Nigdy wspólnych `internal/handlers`, `internal/services` itp.
-- **Moduły nie importują się nawzajem** i nie czytają cudzych schematów w bazie. Komunikują się przez REST
+- **Moduły nie importują się nawzajem** (pilnuje `depguard` w `.golangci.yml`; nowy moduł = nowa reguła tam) i nie czytają cudzych schematów w bazie. Komunikują się przez REST
   (albo outbox i zdarzenia).
 - **Reguły w modelu domenowym, nie w serwisie.** Serwis wczytuje obiekt, wywołuje jego metodę i zapisuje
   wynik, np. `finding.AcceptRisk(...)` sam zwraca błąd przy niedozwolonym przejściu.

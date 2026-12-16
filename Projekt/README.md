@@ -1,6 +1,7 @@
 # Skaner bezpieczeństwa IaC
 
-Opis projektu: [PROJEKT.md](PROJEKT.md).
+System przyjmuje pliki Terraform, wykrywa naruszenia reguł bezpieczeństwa i zarządza znaleziskami
+(deduplikacja, triage, bramka jakości dla CI). Stan prac i decyzje: [docs/STATUS.md](docs/STATUS.md).
 
 ## Uruchomienie
 
@@ -16,6 +17,7 @@ Gateway nasłuchuje na `http://localhost:8080` i jest jedynym wejściem do syste
 ```sh
 curl http://localhost:8080/health        # gateway
 curl http://localhost:8080/auth/health   # auth przez gateway
+curl http://localhost:8080/findings/health
 ```
 
 ## Struktura
@@ -55,13 +57,18 @@ gdy zmienia się coś w `Projekt/`. Ma trzy równoległe zadania:
 
 - **lint**: `go mod tidy -diff` i `golangci-lint` (ta sama konfiguracja co lokalnie),
 - **unit**: `make test-unit`,
-- **integration**: `make test-integration` (runner ma Dockera, testcontainers podnosi Postgresa).
+- **integration**: `make test-integration` (runner ma Dockera, testcontainers podnosi Postgresa),
+- **build**: `docker compose build` (obrazy wszystkich usług się budują).
 
 ## Styl kodu i pre-commit
 
 Format i lint wymusza `pre-commit` przy każdym commicie (konfiguracja w `../.pre-commit-config.yaml`):
 Go przez `golangci-lint` (`gofumpt`, `goimports`, lintery w `.golangci.yml`),
 Markdown, YAML i JSON przez Prettier, białe znaki według `.editorconfig`.
+
+Granice architektury pilnuje `depguard` (część `make lint`): domena nie importuje `net/http`, `pgx`, `chi`
+ani adapterów z `platform`, warstwa `app` nie zna HTTP ani bazy, moduły nie importują się nawzajem,
+a `platform` i `gateway` nie importują modułów.
 
 ```sh
 brew install golangci-lint && uv tool install pre-commit   # raz
@@ -101,4 +108,52 @@ przez gateway. Te same nagłówki wysłane przez klienta są zawsze usuwane.
 TOKEN=$(curl -s -X POST localhost:8080/auth/login \
   -d '{"login":"admin","password":"admin-password"}' | jq -r .access_token)
 curl -H "Authorization: Bearer $TOKEN" localhost:8080/auth/roles
+```
+
+## Findings
+
+Znalezisko to trwały obiekt między skanami: `open` → `acknowledged` → `accepted_risk`, a `resolved`
+ustawia tylko system (gdy problemu nie ma w kolejnym pełnym skanie repozytorium).
+
+| Metoda i ścieżka                                                                   | Kto                | Opis                                                   |
+| ---------------------------------------------------------------------------------- | ------------------ | ------------------------------------------------------ |
+| `GET /findings?repository=&status=&severity=`                                      | `findings:read`    | lista; wygasła akceptacja ryzyka liczy się jako `open` |
+| `GET /findings/{id}`                                                               | `findings:read`    | jedno znalezisko, wersja w nagłówku `ETag`             |
+| `PATCH /findings/{id}/status` + `If-Match: "<wersja>"` `{status, reason?, until?}` | `findings:triage`  | zmiana statusu (triage)                                |
+| `POST /internal/events` `ScanCompleted`                                            | tylko sieć Dockera | przyjęcie wyników skanu (nie ma go w gatewayu)         |
+
+Przejścia przy triage: `open` → `acknowledged`; `open`/`acknowledged` → `accepted_risk` (wymaga `reason` i
+`until` w przyszłości, CRITICAL tylko z `findings:accept-critical`); `accepted_risk` → `open` (odwołanie).
+
+Błędy: 400 złe dane (brak `If-Match`, brak uzasadnienia), 409 nieaktualna wersja,
+422 niedozwolone przejście (np. ręczne `resolved`, CRITICAL bez zatwierdzającego).
+
+### Jak sprawdzić ręcznie
+
+Skanowania jeszcze nie ma, więc zdarzenie `ScanCompleted` wysyłamy prosto do findings z sieci Dockera:
+
+```sh
+make up
+curl -s -X POST localhost:8080/auth/register -d '{"login":"alice","password":"alice-password"}'
+TOKEN=$(curl -s -X POST localhost:8080/auth/login \
+  -d '{"login":"alice","password":"alice-password"}' | jq -r .access_token)
+
+docker run --rm --network projekt_default curlimages/curl:8.11.1 -s \
+  -X POST http://findings:8080/internal/events -H 'Content-Type: application/json' -d '{
+    "event_id":"e1","type":"ScanCompleted","scan_id":"s1","repository":"acme/infra",
+    "scanned_at":"2026-12-16T12:00:00Z",
+    "violations":[{"rule_id":"S3_PUBLIC_READ","severity":"HIGH","file":"main.tf",
+                   "resource":"aws_s3_bucket.logs","message":"public bucket"}]}'
+
+curl -s -H "Authorization: Bearer $TOKEN" localhost:8080/findings | jq
+curl -s -X PATCH localhost:8080/findings/1/status -H "Authorization: Bearer $TOKEN" \
+  -H 'If-Match: "1"' -d '{"status":"acknowledged"}'          # 200, wersja 2
+curl -s -X PATCH localhost:8080/findings/1/status -H "Authorization: Bearer $TOKEN" \
+  -H 'If-Match: "1"' -d '{"status":"acknowledged"}'          # 409: nieaktualna wersja
+```
+
+Pytanie badawcze (50 równoległych PATCH z tą samą wersją):
+
+```sh
+go test -race -count=1 -v -run TestFiftyConcurrentTriagesSaveExactlyOne ./test/integration/findings/
 ```
