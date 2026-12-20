@@ -190,19 +190,20 @@ func TestThresholdsComeFromConfiguration(t *testing.T) {
 	}
 }
 
-func TestSupersededScanIsJudgedByNewerScan(t *testing.T) {
+func TestSupersededScanFailsAndAsksToScanAgain(t *testing.T) {
 	t.Parallel()
 	e := newEnv(t, domain.Thresholds{})
 	first := e.deliver(t, "CRITICAL:aws_s3_bucket.logs")
 	e.clock.Advance(time.Minute)
-	second := e.deliver(t) // the bucket was fixed
+	second := e.deliver(t) // a clean scan, maybe of another commit or branch
 
 	g := e.gate(t, first)
 
-	expectVerdict(t, g, "PASS")
-	if g.SupersededBy != second {
-		t.Errorf("superseded by = %q, want %s", g.SupersededBy, second)
+	expectVerdict(t, g, "FAIL")
+	if g.SupersededBy != second || g.Unresolved != nil || len(g.Reasons) != 1 {
+		t.Errorf("gate = %+v, want superseded by %s, one reason, no counts of the newer scan", g, second)
 	}
+	expectVerdict(t, e.gate(t, second), "PASS")
 }
 
 func TestGateIsUnavailableWhenFindingsIsDown(t *testing.T) {
