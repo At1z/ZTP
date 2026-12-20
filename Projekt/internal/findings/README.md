@@ -11,7 +11,7 @@ skanami, w przeciwieństwie do naruszenia, które jest wynikiem jednego skanu.
 | --------------------------------- | ---------- | ------------------------------------------ | -------------------------------------------------------------- |
 | [scanning](../scanning/README.md) | → findings | REST z outboxa, `POST /internal/events`    | `ScanCompleted` po każdym pełnym skanie                        |
 | klient (analityk, approver)       | → findings | REST przez [gateway](../gateway/README.md) | lista, odczyt, triage                                          |
-| policy (sesja 3)                  | → findings | REST, `GET /internal/...`                  | czy skan przetworzony, liczby otwartych CRITICAL/HIGH          |
+| policy                            | → findings | REST, `GET /internal/scans/{id}/summary`   | czy skan przetworzony, liczby znalezisk wg statusu i severity  |
 | [auth](../auth/README.md)         | —          | pośrednio: tożsamość z nagłówków gatewaya  | `findings:read`, `findings:triage`, `findings:accept-critical` |
 
 `/internal/*` nie jest wystawione w gatewayu: dostęp ma tylko sieć Dockera. Findings nie pyta scanning
@@ -57,6 +57,7 @@ i funkcją `Reconcile` ([domain/scan.go](domain/scan.go)); serwis tylko wczytuje
 | `GET /findings/{id}`                                                               | `findings:read`   | jedno znalezisko, wersja w `ETag`               |
 | `PATCH /findings/{id}/status` + `If-Match: "<wersja>"` `{status, reason?, until?}` | `findings:triage` | triage                                          |
 | `POST /internal/events`                                                            | sieć Dockera      | przyjęcie skanu (niżej)                         |
+| `GET /internal/scans/{scanId}/summary`                                             | sieć Dockera      | podsumowanie skanu dla bramki (niżej)           |
 | `GET /findings/health`                                                             | publiczne         | 200                                             |
 
 Błędy: 400 złe dane (brak `If-Match`, brak uzasadnienia), 401, 403, 404, 409 nieaktualna wersja,
@@ -89,6 +90,34 @@ Odpowiedź 200 `{"outcome": "applied" | "duplicate" | "superseded"}`: każde 200
 400 znaczy, że zdarzenie jest złe i ponawianie nic nie da. Całe przyjęcie idzie w jednej transakcji pod blokadą
 repozytorium (`pg_advisory_xact_lock`), więc dwa skany tego samego repozytorium nie tworzą duplikatów.
 
+### Podsumowanie skanu dla bramki
+
+Kontrakt dla [policy](../policy/README.md). Zawsze 200 (bez 404): skan, którego zdarzenia jeszcze nie ma,
+może wciąż iść przez outbox, więc dostaje `processed: false` i bez `counts`.
+
+```json
+{
+  "scan_id": "uuid",
+  "processed": true,
+  "repository": "acme/infra",
+  "latest_scan_id": "uuid",
+  "superseded": false,
+  "counts": {
+    "open": { "CRITICAL": 1, "HIGH": 0, "MEDIUM": 2, "LOW": 0 },
+    "acknowledged": { "CRITICAL": 0, "HIGH": 1, "MEDIUM": 0, "LOW": 0 },
+    "accepted_risk": { "CRITICAL": 0, "HIGH": 0, "MEDIUM": 0, "LOW": 0 },
+    "resolved": { "CRITICAL": 0, "HIGH": 3, "MEDIUM": 0, "LOW": 0 }
+  }
+}
+```
+
+- `counts` to **aktualny** stan znalezisk repozytorium, ze statusem efektywnym (wygasła akceptacja = `open`).
+  Findings nie trzyma stanu z chwili każdego skanu.
+- `superseded: true`, gdy znaleziska odzwierciedlają nowszy skan (`latest_scan_id`): spóźniony starszy skan
+  albo skan, po którym przyszedł kolejny. Które statusy blokują bramkę, decyduje policy, nie findings.
+- Znaleziska czytane są przed stanem repozytorium, a skan zapisuje oba w jednej transakcji, więc
+  `superseded: false` gwarantuje, że `counts` pochodzą dokładnie z tego skanu (`app.Service.ScanSummary`).
+
 ## Dane (schemat `findings`)
 
 | Tabela             | Co trzyma                                                       |
@@ -99,12 +128,12 @@ repozytorium (`pg_advisory_xact_lock`), więc dwa skany tego samego repozytorium
 
 ## Kod
 
-| Katalog                | Rola                                                             |
-| ---------------------- | ---------------------------------------------------------------- |
-| [domain/](domain/)     | agregat `Finding`, `Reconcile`, reguły przejść                   |
-| [app/](app/)           | `IngestScan`, `ListFindings`, `Finding`, `Triage` i port `Store` |
-| [postgres/](postgres/) | adapter `Store` + [migracje](postgres/migrations/)               |
-| [httpapi/](httpapi/)   | adapter REST                                                     |
+| Katalog                | Rola                                                                            |
+| ---------------------- | ------------------------------------------------------------------------------- |
+| [domain/](domain/)     | agregat `Finding`, `Reconcile`, `Summarize`, reguły przejść                     |
+| [app/](app/)           | `IngestScan`, `ListFindings`, `Finding`, `Triage`, `ScanSummary` i port `Store` |
+| [postgres/](postgres/) | adapter `Store` + [migracje](postgres/migrations/)                              |
+| [httpapi/](httpapi/)   | adapter REST                                                                    |
 
 Start usługi: [cmd/findings](../../cmd/findings/main.go). Zmienne: `DATABASE_URL`, `HTTP_ADDR`.
 
