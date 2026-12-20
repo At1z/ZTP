@@ -71,9 +71,7 @@ func TestTamperedTokenIsRejected(t *testing.T) {
 func TestAnalystTriagesScannedFindingThroughGateway(t *testing.T) {
 	t.Parallel()
 	gw := newGateway(t)
-	gw.call(t, http.MethodPost, "/auth/register", `{"login":"alice","password":"alice-password"}`, nil).
-		Expect(t, http.StatusCreated)
-	token := gw.login(t, "alice", "alice-password")
+	token := gw.userWithRole(t, "alice", "analyst")
 	gw.deliverScan(t, `[{"rule_id":"S3_PUBLIC_READ","severity":"HIGH","file":"main.tf","resource":"aws_s3_bucket.logs","message":"public"}]`)
 
 	resp := gw.call(t, http.MethodGet, "/findings?status=open", "", bearer(token))
@@ -103,12 +101,29 @@ func TestFindingsNeedTokenAndPermission(t *testing.T) {
 	gw.call(t, http.MethodGet, "/findings", "", bearer(admin)).Expect(t, http.StatusForbidden)
 }
 
+// A self-registered account only reads: a scan of any repository would resolve its findings.
+func TestRegisteredUserScansOnlyAfterAdministratorGivesRole(t *testing.T) {
+	t.Parallel()
+	gw := newGateway(t)
+	id := gw.register(t, "erin")
+	header := bearer(gw.login(t, "erin", "erin-password"))
+	header.Set("Idempotency-Key", "k1")
+	body := `{"repository":"acme/infra","files":[{"path":"main.tf","content":""}]}`
+
+	gw.call(t, http.MethodPost, "/scans", body, header).Expect(t, http.StatusForbidden)
+	gw.call(t, http.MethodGet, "/findings", "", header).Expect(t, http.StatusOK)
+
+	admin := gw.login(t, authserver.AdminLogin, authserver.AdminPassword)
+	gw.call(t, http.MethodPut, fmt.Sprintf("/auth/roles/analyst/users/%d", id), "", bearer(admin)).
+		Expect(t, http.StatusNoContent)
+	header.Set("Authorization", "Bearer "+gw.login(t, "erin", "erin-password")) // roles count from the next login
+	gw.call(t, http.MethodPost, "/scans", body, header).Expect(t, http.StatusCreated)
+}
+
 func TestScanThroughGatewayCreatesFindings(t *testing.T) {
 	t.Parallel()
 	gw := newGateway(t)
-	gw.call(t, http.MethodPost, "/auth/register", `{"login":"carol","password":"carol-password"}`, nil).
-		Expect(t, http.StatusCreated)
-	token := gw.login(t, "carol", "carol-password") // analyst: scans:create, findings:read
+	token := gw.userWithRole(t, "carol", "analyst") // scans:create, findings:read
 
 	header := bearer(token)
 	header.Set("Idempotency-Key", "commit-1")
@@ -138,9 +153,7 @@ func TestScanThroughGatewayCreatesFindings(t *testing.T) {
 func TestCIScanThenGateFailsAndPassesAfterFix(t *testing.T) {
 	t.Parallel()
 	gw := newGateway(t)
-	gw.call(t, http.MethodPost, "/auth/register", `{"login":"ci-bot","password":"ci-bot-password"}`, nil).
-		Expect(t, http.StatusCreated)
-	token := gw.login(t, "ci-bot", "ci-bot-password") // analyst: scans:create, gates:read
+	token := gw.userWithRole(t, "ci-bot", "ci") // scans:create, gates:read
 
 	bad := gw.scan(t, token, "commit-1", `resource \"aws_db_instance\" \"main\" {\n  publicly_accessible = true\n  storage_encrypted = true\n}\n`)
 	if v := gw.verdict(t, token, bad); v != "PENDING" {
@@ -165,9 +178,7 @@ func TestCIScanThenGateFailsAndPassesAfterFix(t *testing.T) {
 func TestAssistantTriagesScannedFindingOverMCPThroughGateway(t *testing.T) {
 	t.Parallel()
 	gw := newGateway(t)
-	gw.call(t, http.MethodPost, "/auth/register", `{"login":"dave","password":"dave-password"}`, nil).
-		Expect(t, http.StatusCreated)
-	token := gw.login(t, "dave", "dave-password") // analyst
+	token := gw.userWithRole(t, "dave", "analyst")
 	gw.deliverScan(t, `[{"rule_id":"SG_OPEN_TO_WORLD","severity":"HIGH","file":"main.tf","resource":"aws_security_group.web","message":"open"}]`)
 
 	session := mcptest.Connect(t, gw.url+"/findings/mcp", bearer(token))
@@ -292,6 +303,27 @@ type response = apitest.Response
 func (g *testGateway) call(t *testing.T, method, path, body string, header http.Header) response {
 	t.Helper()
 	return apitest.Call(t, g.url, method, path, body, nil, header)
+}
+
+// register creates an account (role viewer) with password <login>-password and returns its id.
+func (g *testGateway) register(t *testing.T, login string) int64 {
+	t.Helper()
+	var user struct {
+		ID int64 `json:"id"`
+	}
+	g.call(t, http.MethodPost, "/auth/register", fmt.Sprintf(`{"login":%q,"password":%q}`, login, login+"-password"), nil).
+		Expect(t, http.StatusCreated).Decode(t, &user)
+	return user.ID
+}
+
+// userWithRole registers an account, lets the administrator give it the role and returns its token.
+func (g *testGateway) userWithRole(t *testing.T, login, role string) string {
+	t.Helper()
+	id := g.register(t, login)
+	admin := g.login(t, authserver.AdminLogin, authserver.AdminPassword)
+	g.call(t, http.MethodPut, fmt.Sprintf("/auth/roles/%s/users/%d", role, id), "", bearer(admin)).
+		Expect(t, http.StatusNoContent)
+	return g.login(t, login, login+"-password")
 }
 
 func (g *testGateway) login(t *testing.T, login, password string) string {

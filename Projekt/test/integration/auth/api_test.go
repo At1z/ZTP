@@ -47,7 +47,8 @@ func TestRegisteredUserLogsInWithDefaultRolePermissions(t *testing.T) {
 	if user.Login != "alice" || caller.UserID != user.ID {
 		t.Errorf("registered %+v, token for user %d", user, caller.UserID)
 	}
-	if !caller.Has("findings:triage") || caller.Has("findings:accept-critical") || caller.Has(domain.PermissionManageIAM) {
+	if !caller.Has("findings:read") || !caller.Has("gates:read") || caller.Has("scans:create") ||
+		caller.Has("findings:triage") || caller.Has(domain.PermissionManageIAM) {
 		t.Errorf("permissions = %v, want those of role %s only", caller.Permissions, domain.RoleDefault)
 	}
 }
@@ -115,11 +116,11 @@ func TestManagementRequiresIAMPermission(t *testing.T) {
 	t.Parallel()
 	api := newAPI(t)
 	api.register(t, "alice")
-	analyst := api.login(t, "alice", "alice-password")
+	viewer := api.login(t, "alice", "alice-password")
 	admin := api.login(t, adminLogin, adminPassword)
 
 	api.call(t, http.MethodGet, "/auth/roles", nil, nil).Expect(t, http.StatusUnauthorized)
-	api.call(t, http.MethodGet, "/auth/roles", nil, &analyst).Expect(t, http.StatusForbidden)
+	api.call(t, http.MethodGet, "/auth/roles", nil, &viewer).Expect(t, http.StatusForbidden)
 	api.call(t, http.MethodGet, "/auth/roles", nil, &admin).Expect(t, http.StatusOK)
 }
 

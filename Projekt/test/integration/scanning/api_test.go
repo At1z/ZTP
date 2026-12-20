@@ -2,6 +2,7 @@
 package scanning_test
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"slices"
@@ -93,6 +94,28 @@ func TestScanOfCatalogExampleReportsEveryRuleOnce(t *testing.T) {
 	slices.Sort(want)
 	if !slices.Equal(got, want) {
 		t.Errorf("rules reported = %s\nwant each once  = %s", strings.Join(got, " "), strings.Join(want, " "))
+	}
+}
+
+// One violation repeats the file path, so a 1 MiB request can make an event too large for findings.
+// Such a scan is refused before anything is saved: the relay could never deliver it.
+func TestScanWhoseEventFindingsCannotTakeIsRefusedAndNotSaved(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t, unreachable(t))
+	var tf strings.Builder
+	for i := range 20000 {
+		fmt.Fprintf(&tf, "resource \"aws_ebs_volume\" \"v%d\" {}\n", i)
+	}
+	path := strings.Repeat("deep/", 400) + "main.tf"
+
+	resp := a.startScan(t, &ciBot, newKey(), request(file{Path: path, Content: tf.String()}))
+
+	resp.Expect(t, http.StatusBadRequest)
+	if !strings.Contains(string(resp.Body), "too many to deliver") {
+		t.Errorf("body = %s, want the reason", resp.Body)
+	}
+	if scans, events := a.count(t, "scans"), a.count(t, "outbox"); scans != 0 || events != 0 {
+		t.Errorf("saved %d scans and %d events, want none", scans, events)
 	}
 }
 

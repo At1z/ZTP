@@ -2,8 +2,10 @@
 package findings_test
 
 import (
+	"fmt"
 	"net/http"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -141,6 +143,24 @@ func TestOlderScanArrivingLateIsNotApplied(t *testing.T) {
 
 	if f := api.only(t); outcome != "superseded" || f.Status != "open" {
 		t.Errorf("outcome = %s, finding = %+v; want superseded and finding still open", outcome, f)
+	}
+}
+
+// An event repeats the file path and message of every violation, so it can be larger than the
+// 1 MiB scan request it came from; findings must still take it.
+func TestEventLargerThanOneMiBIsApplied(t *testing.T) {
+	t.Parallel()
+	api := newAPI(t)
+	violations := make([]violation, 0, 2000)
+	for i := range 2000 {
+		violations = append(violations, v("EBS_UNENCRYPTED", "MEDIUM", fmt.Sprintf("aws_ebs_volume.v%d_%s", i, strings.Repeat("x", 600))))
+	}
+
+	if outcome := api.deliver(t, api.scanEvent(violations...)); outcome != "applied" {
+		t.Fatalf("outcome = %s, want applied", outcome)
+	}
+	if n := len(api.list(t, "")); n != 2000 {
+		t.Errorf("findings = %d, want 2000", n)
 	}
 }
 
