@@ -4,7 +4,7 @@
 SERVICES := auth findings gateway policy scanning
 GO_TEST  := go test -race -count=1
 
-.PHONY: help up down logs build test test-unit test-integration lint fmt tidy
+.PHONY: help up down logs build test test-unit test-integration e2e check lint fmt tidy
 
 help: ## List targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  \033[36m%-17s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -29,6 +29,11 @@ test-unit: ## Run unit tests
 
 test-integration: ## Run integration tests (needs Docker)
 	$(GO_TEST) ./test/integration/...
+
+e2e: ## Whole system in Docker on a fresh database: gate FAIL and PASS, Bruno collection (port 18080)
+	scripts/e2e.sh
+
+check: lint test e2e ## Everything: lint, unit and integration tests, then e2e on real containers
 
 lint: ## Check formatting and run linters
 	golangci-lint fmt --diff
