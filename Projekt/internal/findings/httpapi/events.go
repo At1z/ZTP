@@ -33,11 +33,16 @@ type eventResponse struct {
 	Outcome string `json:"outcome"`
 }
 
+// MaxEventBytes is the largest event findings accepts (32 MiB). One violation repeats its file path
+// and message, so an event is larger than the scan request (1 MiB); scanning refuses a scan whose
+// event would not fit, so every accepted scan can be delivered.
+const MaxEventBytes = 32 << 20
+
 // receiveEvent applies a ScanCompleted event. It answers 200 also for a redelivered event,
 // so the sender can stop retrying it.
 func (h *handler) receiveEvent(w http.ResponseWriter, r *http.Request) {
 	var ev scanCompletedEvent
-	if err := httpjson.Decode(w, r, &ev); err != nil {
+	if err := httpjson.DecodeLimit(w, r, &ev, MaxEventBytes); err != nil {
 		httpjson.WriteError(w, err)
 		return
 	}

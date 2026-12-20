@@ -4,6 +4,7 @@ package httpjson
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 
@@ -15,11 +16,16 @@ const MaxBodyBytes = 1 << 20
 
 // Decode reads a JSON body into dst and rejects unknown fields and bodies over MaxBodyBytes.
 func Decode(w http.ResponseWriter, r *http.Request, dst any) error {
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, MaxBodyBytes))
+	return DecodeLimit(w, r, dst, MaxBodyBytes)
+}
+
+// DecodeLimit is Decode with another limit of the body size, in bytes (a whole number of MiB).
+func DecodeLimit(w http.ResponseWriter, r *http.Request, dst any, limit int64) error {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(dst); err != nil {
 		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-			return apperr.Invalid("request body is larger than 1 MiB")
+			return apperr.Invalid(fmt.Sprintf("request body is larger than %d MiB", limit>>20))
 		}
 		return apperr.Invalid("malformed JSON body: " + err.Error())
 	}
