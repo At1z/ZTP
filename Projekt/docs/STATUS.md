@@ -1,6 +1,6 @@
 # Stan prac
 
-Ostatnia aktualizacja: 2026-12-20, gałąź `Rules` (sesja 4 w toku).
+Ostatnia aktualizacja: 2026-12-20, gałąź `Docs` (sesja 4 zamknięta na gałęzi `Rules`, sesja 5 w toku).
 
 ## Zrobione
 
@@ -124,7 +124,7 @@ Ostatnia aktualizacja: 2026-12-20, gałąź `Rules` (sesja 4 w toku).
 
 ## Plan na resztę projektu
 
-4 sesje. Kolejność wynika z zależności: scanning wysyła wyniki do findings, a policy pyta findings,
+5 sesji (sesja 4 dodana po przeglądzie). Kolejność wynika z zależności: scanning wysyła wyniki do findings, a policy pyta findings,
 więc findings jest pierwsze. Po każdej sesji: `make lint && make test`, kilka małych commitów,
 aktualizacja śladu prac (patrz CLAUDE.md).
 
@@ -182,27 +182,38 @@ Gotowe, gdy: wysłany skan tworzy znaleziska, a powtórka i awaria findings nicz
 
 Gotowe, gdy: pełny scenariusz CI działa: skan → bramka PENDING → PASS/FAIL.
 
-### Sesja 4: przegląd, katalog reguł, dokumentacja i domknięcie
+### Sesja 4: przegląd kodu, katalog reguł, poprawki ✅ (2026-12-20, gałąź `Rules`)
 
-0. Przegląd kodu i poprawki; katalog 20 reguł zamiast 4 (decyzja z 2026-12-20). ✅
+Plan zakładał samą dokumentację; po przeglądzie (`/code-review`) sesja zamieniła się w rozbudowę skanera
+i poprawki, a dokumentacja przeszła do sesji 5.
+
+1. Przegląd ostatniego PR: `ci-gate.sh` ponawia 502/503/504 i pomija `.terraform/`, treść ponad 1 MiB = jasne 400.
+2. Katalog 20 reguł zamiast 4 (pliki według obszaru AWS), każda z testem + i −, `examples/catalog` łamie każdą raz.
+3. Przegląd sesji 1–2: rejestracja daje `viewer`, zdarzenia do 32 MiB z kontrolą rozmiaru w scanning,
+   triage nie cofa `last_seen`, drobne poprawki bezpieczeństwa (`scripts/create-user.sh` dla CI i demo).
+
+Gotowe, gdy: lint, `make test`, Bruno (57 żądań, 77 testów) i `ci-gate.sh` przechodzą na świeżym systemie. ✅
+
+### Sesja 5: dokumentacja i domknięcie — bez nowych funkcji
+
 1. 2 ADR-y (`docs/adr/`): outbox zamiast bezpośredniego REST, optimistic zamiast pessimistic locking.
 2. Sprawozdanie (do 5 stron + diagramy C4): gdzie i jak spełniamy każde wymaganie, reguły z miejscem
    w kodzie i testem, wynik pytania badawczego, zmiany względem zgłoszenia.
 3. README: scenariusz demo krok po kroku (curl albo skrypt).
-4. Przegląd całości (`/code-review`), porządki, ostatnia aktualizacja dokumentów.
-5. Opcjonalnie, jeśli zostanie czas: klient `cmd/scanctl` + przykład użycia w GitHub Actions.
+4. Ostatnia aktualizacja dokumentów (`ignore/`), PR.
 
 ## Następny krok
 
-2 ADR-y, sprawozdanie z diagramami C4, scenariusz demo
-w README (jest już `scripts/ci-gate.sh` i `examples/`), przegląd całości. Punkt 5 planu (klient CI) w dużej części
-zrobiony jako `scripts/ci-gate.sh` + zadanie `e2e`.
+Sesja 5: 2 ADR-y, sprawozdanie z diagramami C4, scenariusz demo w README (są już `scripts/create-user.sh`,
+`scripts/ci-gate.sh` i `examples/insecure`, `secure`, `catalog`).
 
 ## Otwarte sprawy
 
 - Na laptopie Go i `golangci-lint` są w `~/.local/go/bin` i `~/go/bin` (muszą być na PATH dla pre-commit).
 - `ignore/` jest od commitu `c96a320` w gicie (wcześniej poza nim): do decyzji, czy tak zostaje.
 - Prettier działa przez pre-commit (`pre-commit run prettier --files ...`).
-- Zadanie `e2e` w GitHub Actions jeszcze nie ruszyło na GitHubie (sprawdzone lokalnie: skrypt na żywym systemie).
+- Zadanie `e2e` w GitHub Actions jeszcze nie ruszyło na GitHubie (sprawdzone lokalnie: skrypt na żywym systemie);
+  od sesji 4 tworzy użytkownika przez `scripts/create-user.sh` (rola `ci`).
+- Gałąź `Rules` (sesja 4) jest tylko lokalnie; `Docs` stoi na niej.
 - Hooki pre-commit (`go mod tidy`, lint) widzą też nieśledzone pliki: przy dzieleniu pracy na commity trzeba
   odłożyć pliki z późniejszych commitów, a `go.mod` dodać w commicie, który pierwszy używa nowej zależności.

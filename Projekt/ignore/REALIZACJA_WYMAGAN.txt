@@ -5,7 +5,7 @@ Stan: [x] zrobione, [~] częściowo, [ ] do zrobienia. Ostatnia aktualizacja: 20
 3.0
 [x] Moduł z bazą i REST API: Znaleziska (Postgres, REST). (internal/findings, schemat findings)
 [x] Reguły w modelu domenowym: przejścia stanów, akceptacja ryzyka, deduplikacja pilnowane w obiekcie Znalezisko. (Finding + Reconcile w internal/findings/domain)
-[x] Testy jednostkowe: każda reguła ma test pozytywny i negatywny. (auth, gateway, findings, scanning: każda reguła skanera + i −; policy: każdy werdykt, progi na granicy, acknowledged / accepted_risk)
+[x] Testy jednostkowe: każda reguła ma test pozytywny i negatywny. (auth, gateway, findings, scanning: każda z 20 reguł skanera + i −; policy: każdy werdykt, progi na granicy, acknowledged / accepted_risk)
 
 3.5
 [x] Dwa moduły przez REST: Skanowanie wysyła wyniki do Znalezisk, Polityka odpytuje Znaleziska. (scanning → findings przez outbox i POST /internal/events; policy → findings przez GET /internal/scans/{id}/summary, 503 gdy findings nie działa)

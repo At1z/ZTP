@@ -39,11 +39,14 @@ plik .tf -> Parser -> []Resource -> Rule.Check(resource) -> []Violation -> Findi
 ```
 - `Resource{Type, Name, File, Line, Body}` (`Address()` = `typ.nazwa`), `Body{Attributes, Blocks}`: wspólny model niezależny od formatu. `Value` jest znana (string, bool, liczba, lista, obiekt) albo `Unknown` (zmienna, odwołanie, funkcja).
 - `Parser` (port w `app`): `Supports`, `Parse`. Adapter `internal/scanning/terraform` na `hashicorp/hcl/v2`, bez kontekstu ewaluacji; `null` = atrybut nieustawiony.
-- `Rule` (interfejs): `ID`, `Severity`, `Check`. Reguła nigdy nie zgłasza wartości `Unknown`. 4 reguły (`internal/scanning/domain/rules.go`):
-  - `S3_PUBLIC_ACL` (CRITICAL): `acl = "public-read"` / `"public-read-write"` w `aws_s3_bucket` lub `aws_s3_bucket_acl`,
-  - `SG_OPEN_TO_WORLD` (HIGH): `0.0.0.0/0` / `::/0` w `ingress` `aws_security_group`, w `aws_security_group_rule` (`type = "ingress"`) i `aws_vpc_security_group_ingress_rule`,
-  - `RDS_PUBLICLY_ACCESSIBLE` (HIGH): `publicly_accessible = true` w `aws_db_instance` / `aws_rds_cluster_instance`,
-  - `EBS_UNENCRYPTED` (MEDIUM): `aws_ebs_volume` bez `encrypted = true`.
+- `Rule` (interfejs): `ID`, `Severity`, `Check`. Reguła nigdy nie zgłasza wartości `Unknown`. **20 reguł** (od sesji 4; wcześniej 4), katalog `DefaultRules` w `internal/scanning/domain/rules.go`, reguły w `rules_<obszar>.go` (pełna tabela w `internal/scanning/README.md`):
+  - storage: `S3_PUBLIC_ACL` (CRITICAL), `S3_PUBLIC_ACCESS_BLOCK_DISABLED` (HIGH), `S3_VERSIONING_DISABLED` (LOW),
+  - network: `SG_OPEN_TO_WORLD` (HIGH), `SUBNET_PUBLIC_IP_ON_LAUNCH`, `LB_PLAIN_HTTP`, `LB_OUTDATED_TLS`, `CLOUDFRONT_ALLOWS_HTTP` (MEDIUM),
+  - database: `RDS_PUBLICLY_ACCESSIBLE`, `RDS_HARDCODED_PASSWORD` (HIGH), `RDS_UNENCRYPTED`, `RDS_NO_BACKUP` (MEDIUM),
+  - compute: `EKS_PUBLIC_ENDPOINT` (HIGH), `EBS_UNENCRYPTED`, `EC2_IMDSV1` (MEDIUM), `EC2_PUBLIC_IP` (LOW),
+  - access: `IAM_ADMIN_POLICY` (CRITICAL), `LAMBDA_URL_NO_AUTH` (HIGH),
+  - audit: `KMS_KEY_ROTATION_DISABLED`, `CLOUDTRAIL_LOG_VALIDATION_DISABLED` (MEDIUM).
+- Każda reguła sprawdza jeden zasób. Brak atrybutu jest naruszeniem tylko wtedy, gdy AWS domyślnie wyłącza ochronę. `examples/catalog/main.tf` łamie każdą regułę raz (test integracyjny).
 - Każda reguła ma test pozytywny i negatywny (wymaganie 3.0).
 - `fingerprint = sha256(ruleID, file, resource.Address)`, liczony w `findings` (deduplikacja to jego odpowiedzialność), unikalny w ramach repozytorium. Zmiana nazwy pliku daje nowe znalezisko (świadome uproszczenie).
 - **Założenie: skan zawsze obejmuje całe repozytorium.** Na tym opiera się automatyczne `resolved`.
@@ -77,7 +80,7 @@ Każde inne przejście, w tym ręczne ustawienie `resolved`, to naruszona reguł
 
 ## Przepływ
 1. **Logowanie**: `POST /auth/login` → `auth` → JWT (HS256, 10 min) z id użytkownika i jego uprawnieniami. **Tylko `gateway`** weryfikuje token (lokalnie, wspólnym sekretem, bez wywoływania `auth`), usuwa nagłówki `X-User-*` przysłane przez klienta i przekazuje modułom własne `X-User-Id` i `X-User-Permissions`. Moduły są dostępne tylko z sieci Dockera.
-2. **Skan**: `POST /scans` + `Idempotency-Key` → `scanning`: sprawdza `idempotency_keys` (ta sama treść = zapisana odpowiedź, inna treść = 409), parsuje (400 przy błędzie), uruchamia reguły, **w jednej transakcji** zapisuje `scans`, `violations`, klucz i wiersz `outbox` (`ScanCompleted`), zwraca 201 ze `scanId`.
+2. **Skan**: `POST /scans` + `Idempotency-Key` → `scanning`: sprawdza `idempotency_keys` (ta sama treść = zapisana odpowiedź, inna treść = 409), parsuje (400 przy błędzie), uruchamia reguły, odrzuca skan, którego zdarzenie przekroczyłoby 32 MiB (400), **w jednej transakcji** zapisuje `scans`, `violations`, klucz i wiersz `outbox` (`ScanCompleted`), zwraca 201 ze `scanId`.
 3. **Relay**: worker czyta `outbox` i wysyła `POST findings/internal/events` (co najmniej raz, z ponowieniami).
 4. **Przyjęcie w `findings`**, w jednej transakcji:
    0. Blokada repozytorium (`pg_advisory_xact_lock`) i znaleziska repozytorium `FOR UPDATE`.
@@ -112,11 +115,12 @@ Użytkownik dostaje uprawnienia tylko przez role. Kod sprawdza **uprawnienie**, 
 | Rola | Uprawnienia |
 |---|---|
 | `admin` | `iam:manage` (tylko zarządzanie dostępem) |
-| `analyst` (domyślna po rejestracji) | `scans:create`, `scans:read`, `findings:read`, `findings:triage`, `gates:read` |
+| `viewer` (domyślna po rejestracji, od sesji 4) | `scans:read`, `findings:read`, `gates:read` |
+| `analyst` (nadaje administrator) | `scans:create`, `scans:read`, `findings:read`, `findings:triage`, `gates:read` |
 | `approver` | `scans:read`, `findings:read`, `findings:triage`, `findings:accept-critical`, `gates:read` |
 | `ci` | `scans:create`, `scans:read`, `gates:read` |
 
-Reguły: zawsze zostaje co najmniej jeden użytkownik z `iam:manage` (422; zmiany pod blokadą `pg_advisory_xact_lock`, test współbieżny), roli `analyst` nie da się usunąć (422), nieznany login i złe hasło dają ten sam komunikat. Zmiana ról działa od następnego logowania (uprawnienia są w tokenie).
+Reguły: zawsze zostaje co najmniej jeden użytkownik z `iam:manage` (422; zmiany pod blokadą `pg_advisory_xact_lock`, test współbieżny), roli `viewer` nie da się usunąć (422), nieznany login i złe hasło dają ten sam komunikat. Zmiana ról działa od następnego logowania (uprawnienia są w tokenie).
 
 ## Dane
 | Moduł | Tabele |
@@ -165,9 +169,13 @@ Jakość i automatyzacja: `make` (start, testy, lint), golangci-lint (gofumpt, g
 - [x] Outbox, idempotentność skanów.
 - [x] MCP w `findings` (narzędzia na tych samych przypadkach użycia).
 - [x] Kontrakty OpenAPI dla modułów, sprawdzane testami.
-- [ ] Sprawozdanie (do 5 stron + diagramy).
+- [x] Przegląd całości (`/code-review`) i poprawki (sesja 4).
+- [x] Katalog 20 reguł skanowania (sesja 4).
+- [ ] ADR-y (sesja 5).
+- [ ] Sprawozdanie (do 5 stron + diagramy, sesja 5).
 
 ## Dziennik prac
+- **2026-12-20** (gałąź `Rules`, sesja 4; plan zakładał samą dokumentację): przegląd kodu (`/code-review high`) ostatniego PR i sesji 1–2. Poprawki: `ci-gate.sh` ponawia 502/503/504 i pomija `.terraform/`; treść ponad 1 MiB = 400 z jasnym komunikatem; rejestracja daje rolę `viewer` (wcześniej `analyst`: każdy mógł zeskanować puste repozytorium i „rozwiązać” cudze znaleziska), prawo do skanu nadaje administrator (`scripts/create-user.sh`, używany w CI i demo); zdarzenia do findings do 32 MiB, scanning odrzuca skan, którego zdarzenie by się nie zmieściło (wcześniej relay odrzucał je na stałe); triage nie cofa `last_seen` (`GREATEST`, test na store odtworzył wyścig); skrót bcrypt dla nieznanego loginu liczony przy starcie; gateway tylko na `127.0.0.1`. Katalog 20 reguł zamiast 4 (pliki według obszaru AWS, każda reguła z testem + i −, `examples/catalog`). Bruno: 57 żądań, 77 testów. Dokumentacja przeszła do sesji 5.
 - **2026-12-20** (gałąź `PolicyAndMCP`, sesja 3 planu): `findings` dostaje `GET /internal/scans/{id}/summary` (czy skan przetworzony, czy zastąpiony, liczby znalezisk wg statusu i severity; spójność bez transakcji dzięki kolejności odczytów). Moduł `policy` (bez bazy): `Thresholds.Evaluate` w domenie, port `Findings` + adapter REST (503, gdy findings nie odpowiada), `GET /gates/{scanId}` przez gateway, uprawnienie `gates:read`. Decyzje: `acknowledged` blokuje bramkę, progi 0/0, skan zastąpiony = FAIL „scan again” (najpierw PASS według stanu po nowszym; zmienione po przeglądzie kodu, bo przepuszczało commit na podstawie cudzego skanu). MCP w `findings` (`mcpapi`, oficjalne Go SDK, bezstanowy Streamable HTTP pod `/findings/mcp`, tylko POST). Kontrakty OpenAPI (`api/*.yaml`) walidowane przy każdej odpowiedzi w testach integracyjnych + test zgodności tras (złapał `/findings/mcp` wystawione dla wszystkich metod). `scripts/ci-gate.sh` + `examples/` + zadanie `e2e` w GitHub Actions (skan → FAIL, poprawka → PASS). Bruno: foldery Gates i MCP (56 żądań, 76 testów). Przegląd kodu (`/code-review high`): 6 znalezisk, wszystkie poprawione (klucz idempotencji z commitem i uruchomieniem, kod 2 dla błędów skryptu, duże repozytoria przez stdin, ponowienia w e2e, GET/DELETE `/findings/mcp` = 405, zastąpiony skan = FAIL).
 - **2026-12-20** (gałąź `Improvements`): porządki po przeglądzie: wspólne `platform/postgres.DB` (transakcje, migracje) dla store'ów auth, findings i scanning; wspólny klient testów `test/integration/apitest`; relay outboxa rezerwuje zdarzenia z dzierżawą 5 min i wysyła poza transakcją (test: relay padnięty w trakcie wysyłki, zdarzenie dochodzi po dzierżawie). Decyzja: `Severity` celowo osobno w scanning i findings.
 - **2026-12-20** (gałąź `Scan-Module`): moduł `scanning` (sesja 2 planu): model zasobu z wartościami znanymi i nieznanymi, parser Terraform (HCL), 4 reguły (także osobne zasoby providera v4+), `POST /scans` z `Idempotency-Key` (powtórka = pierwszy skan, inna treść = 409), `GET /scans/{id}`, transakcyjny outbox i relay (co najmniej raz, ponowienia, odrzucenie przy 400, `SKIP LOCKED`). Gateway wystawia `/scans`. Testy: unit dla każdej reguły (+/−), parsera, skanu, idempotentności i relaya; integracyjne dla każdego przypadku użycia, awarii findings i dwóch relayów; end-to-end przez gateway. Testy integracyjne znalazły błąd: `next_attempt_at` z zegara bazy zamiast serwisu. Bruno: folder Scans, findings zasilane prawdziwymi skanami.

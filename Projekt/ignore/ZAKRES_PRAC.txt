@@ -7,15 +7,15 @@ Reguły: żądanie bez ważnego tokenu jest odrzucane (401), chyba że trasa jes
 Przypadki użycia: przekaż żądanie do modułu.
 
 2. Autoryzacja (auth) - "Kim jest użytkownik i co mu wolno?"  [ZROBIONE]
-Rejestracja, logowanie i zarządzanie dostępem: role (admin, analyst, approver, ci) grupują uprawnienia (np. findings:accept-critical), użytkownik dostaje uprawnienia przez role.
+Rejestracja, logowanie i zarządzanie dostępem: role (admin, viewer, analyst, approver, ci) grupują uprawnienia (np. findings:accept-critical), użytkownik dostaje uprawnienia przez role.
 Model: Użytkownik, Rola, Uprawnienie, Token.
-Reguły: token wydawany tylko dla poprawnych danych logowania, ważny 10 minut i zawiera uprawnienia; nowy użytkownik dostaje rolę analyst, której nie da się usunąć; zawsze zostaje co najmniej jeden użytkownik z uprawnieniem iam:manage; zarządzać dostępem może tylko użytkownik z iam:manage.
+Reguły: token wydawany tylko dla poprawnych danych logowania, ważny 10 minut i zawiera uprawnienia; nowy użytkownik dostaje rolę viewer (tylko odczyt), której nie da się usunąć, a prawo do skanu i triage nadaje administrator; zawsze zostaje co najmniej jeden użytkownik z uprawnieniem iam:manage; zarządzać dostępem może tylko użytkownik z iam:manage.
 Przypadki użycia: zarejestruj się, zaloguj się, utwórz i usuń rolę lub uprawnienie, nadaj i odbierz uprawnienie roli, nadaj i odbierz rolę użytkownikowi, wyświetl użytkowników, role i uprawnienia.
 
 3. Skanowanie (scanning) - "Co jest nie tak w konfiguracji repozytorium?"  [ZROBIONE]
 Przyjmuje wszystkie pliki Terraform repozytorium i wykrywa naruszenia reguł bezpieczeństwa.
 Model: Skan, Naruszenie, Reguła, Zasób (typ, nazwa, plik, linia, atrybuty: znane albo nieznane), Klucz idempotentności.
-Reguły: publiczny ACL bucketu S3 (CRITICAL), grupa bezpieczeństwa otwarta na 0.0.0.0/0 (HIGH), publiczna baza RDS (HIGH), nieszyfrowany wolumin EBS (MEDIUM); wartość nieznana (zmienna, odwołanie) nigdy nie jest naruszeniem; plik bez parsera jest odrzucany; powtórzone zlecenie z tym samym kluczem i treścią zwraca pierwszy skan, z inną treścią to konflikt; skan i zdarzenie "skan zakończony" zapisują się razem.
+Reguły: katalog 20 reguł bezpieczeństwa AWS (sesja 4), m.in. publiczny ACL bucketu S3 i polityka IAM "*" na "*" (CRITICAL), grupa bezpieczeństwa otwarta na 0.0.0.0/0, publiczna baza RDS, hasło bazy w pliku, publiczne API EKS (HIGH), nieszyfrowane wolumin EBS i baza, IMDSv1, HTTP na load balancerze (MEDIUM); każda reguła sprawdza jeden zasób, a brak atrybutu jest naruszeniem tylko przy domyślnie wyłączonej ochronie; wartość nieznana (zmienna, odwołanie) nigdy nie jest naruszeniem; plik bez parsera jest odrzucany; powtórzone zlecenie z tym samym kluczem i treścią zwraca pierwszy skan, z inną treścią to konflikt; skan i zdarzenie "skan zakończony" zapisują się razem; skan, którego zdarzenie nie zmieściłoby się w limicie Znalezisk (32 MiB), jest odrzucany przed zapisem.
 Przypadki użycia: zleć skan [ZROBIONE], pobierz wynik skanu [ZROBIONE], dostarcz zdarzenia z outboxa do Znalezisk [ZROBIONE].
 
 4. Znaleziska (findings, rdzeń) - "Co wykryto i w jakim jest stanie?"  [ZROBIONE]
