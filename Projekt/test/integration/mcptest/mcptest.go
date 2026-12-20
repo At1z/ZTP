@@ -45,10 +45,9 @@ func Connect(t *testing.T, endpoint string, header http.Header) *Session {
 func TryConnect(endpoint string, header http.Header) (*Session, error) {
 	client := mcp.NewClient(&mcp.Implementation{Name: "test-client", Version: "1.0.0"}, nil)
 	cs, err := client.Connect(context.Background(), &mcp.StreamableClientTransport{
-		Endpoint:             endpoint,
-		HTTPClient:           &http.Client{Transport: headerTransport{header: header}},
-		MaxRetries:           -1,
-		DisableStandaloneSSE: true,
+		Endpoint:   endpoint,
+		HTTPClient: &http.Client{Transport: headerTransport{header: header}},
+		MaxRetries: -1, // default options otherwise: a standard client also opens the standalone stream
 	}, nil)
 	if err != nil {
 		return nil, err

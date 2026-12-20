@@ -167,3 +167,15 @@ func TestMCPEndpointNeedsIdentityAndReadPermission(t *testing.T) {
 		t.Errorf("connect without findings:read: error = %v, want 403", err)
 	}
 }
+
+func TestMCPEndpointAnswersOtherMethodsWith405(t *testing.T) {
+	t.Parallel()
+	api := newAPI(t)
+
+	// A standard client opens the standalone stream with GET and ends with DELETE; a stateless
+	// server answers 405, which clients accept, not 400 from the /findings/{id} route.
+	for _, method := range []string{http.MethodGet, http.MethodDelete} {
+		api.call(t, method, "/findings/mcp", nil, &reader, http.Header{"Accept": {"text/event-stream"}}).
+			Expect(t, http.StatusMethodNotAllowed)
+	}
+}
