@@ -119,7 +119,8 @@ func newGateway(t *testing.T) *testGateway {
 	auth := authserver.Start(t)
 	findings := findingsserver.Start(t)
 	router, err := gateway.NewRouter(
-		gateway.Routes{AuthURL: auth.URL, FindingsURL: findings.URL}, authserver.Verifier(t))
+		gateway.Routes{AuthURL: auth.URL, FindingsURL: findings.URL, ScanningURL: "http://scanning.invalid"},
+		authserver.Verifier(t))
 	if err != nil {
 		t.Fatal(err)
 	}

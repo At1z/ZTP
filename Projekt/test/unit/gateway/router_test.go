@@ -19,10 +19,10 @@ var secret = []byte("unit-test-secret-0123456789abcdefgh")
 func TestNewRouterRejectsInvalidModuleURL(t *testing.T) {
 	const valid = "http://127.0.0.1:1"
 	for _, url := range []string{"", "auth:8080", "://bad"} {
-		if _, err := gateway.NewRouter(gateway.Routes{AuthURL: url, FindingsURL: valid}, verifier(t)); err == nil {
+		if _, err := gateway.NewRouter(gateway.Routes{AuthURL: url, FindingsURL: valid, ScanningURL: valid}, verifier(t)); err == nil {
 			t.Errorf("NewRouter(AuthURL=%q) error = nil, want error", url)
 		}
-		if _, err := gateway.NewRouter(gateway.Routes{AuthURL: valid, FindingsURL: url}, verifier(t)); err == nil {
+		if _, err := gateway.NewRouter(gateway.Routes{AuthURL: valid, FindingsURL: url, ScanningURL: valid}, verifier(t)); err == nil {
 			t.Errorf("NewRouter(FindingsURL=%q) error = nil, want error", url)
 		}
 	}
@@ -252,7 +252,7 @@ func (u *upstream) calls() int { return len(u.requests) }
 // newGateway routes every module to moduleURL.
 func newGateway(t *testing.T, moduleURL string) *httptest.Server {
 	t.Helper()
-	router, err := gateway.NewRouter(gateway.Routes{AuthURL: moduleURL, FindingsURL: moduleURL}, verifier(t))
+	router, err := gateway.NewRouter(gateway.Routes{AuthURL: moduleURL, FindingsURL: moduleURL, ScanningURL: moduleURL}, verifier(t))
 	if err != nil {
 		t.Fatalf("NewRouter() error = %v", err)
 	}
