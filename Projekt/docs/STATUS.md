@@ -1,6 +1,6 @@
 # Stan prac
 
-Ostatnia aktualizacja: 2026-12-16, gałąź `findings`.
+Ostatnia aktualizacja: 2026-12-20, gałąź `Scan-Module`.
 
 ## Zrobione
 
@@ -22,6 +22,16 @@ Ostatnia aktualizacja: 2026-12-16, gałąź `findings`.
 - [x] Testy architektoniczne: `depguard` w `.golangci.yml` (domena bez HTTP i bazy, `app` bez adapterów,
       moduły się nie importują, `platform` i `gateway` bez modułów). Sprawdzone celowym złym importem.
 - [x] CI: nowe zadanie `build` (`docker compose build`).
+- [x] **scanning** (sesja 2): model `Resource` / `Body` / `Value` (wartość znana albo `Unknown`), port `Parser` + adapter Terraform (`hashicorp/hcl/v2`), interfejs `Rule` + 4 reguły (`S3_PUBLIC_ACL` CRITICAL,
+      `SG_OPEN_TO_WORLD` HIGH, `RDS_PUBLICLY_ACCESSIBLE` HIGH, `EBS_UNENCRYPTED` MEDIUM), `Scan` z naruszeniami
+      w stałej kolejności; `POST /scans` z `Idempotency-Key` (ta sama treść = pierwszy skan, inna = 409),
+      `GET /scans/{id}`; skan, naruszenia, klucz i zdarzenie w jednej transakcji; relay outboxa w procesie
+      scanning (co najmniej raz, ponowienia 1 s → 1 min, 400 = odrzucone na stałe, `FOR UPDATE SKIP LOCKED`).
+- [x] Testy scanning: unit (każda reguła + i −, parser, skan, idempotentność, relay), integracyjne (każdy
+      przypadek użycia, 20 równoległych powtórek = 1 skan, zdarzenie czeka przy awarii findings i dochodzi
+      później, dwa relaye nie wysyłają tego samego), end-to-end przez gateway: skan → znaleziska.
+- [x] Bruno: folder `3 Scans`, findings dostaje skany przez `POST /scans`; `make findings-port` usunięty.
+      Cała kolekcja przechodzi w CLI (41 żądań, 55 testów).
 
 ## Decyzje (materiał do sprawozdania)
 
@@ -42,6 +52,15 @@ Ostatnia aktualizacja: 2026-12-16, gałąź `findings`.
 | Przyjęcie skanu pod `pg_advisory_xact_lock(repozytorium)` + `FOR UPDATE`                        | dwa skany tego samego repo nie tworzą duplikatów; triage w trakcie skanu dostaje 409                      |
 | `/internal/events` bez tożsamości, chronione tylko siecią Dockera                               | gateway tego nie wystawia (test), moduły nie mają portów na zewnątrz                                      |
 | `depguard` jako testy architektoniczne                                                          | działa w istniejącym `make lint`, pre-commit i CI, bez osobnego frameworka                                |
+| Parser HCL bez kontekstu: `var`, odwołania i funkcje = `Unknown`, `null` = nie ustawione        | bez `terraform plan`; reguła nigdy nie zgłasza `Unknown`, więc brak fałszywych alarmów kosztem pominięć   |
+| Reguły S3 i SG sprawdzają też osobne zasoby (`aws_s3_bucket_acl`, `aws_security_group_rule`...) | nowszy provider AWS (v4+) przenosi te ustawienia do osobnych zasobów                                      |
+| Plik bez parsera = 400 (nie pomijamy go)                                                        | pominięty plik ukryłby jego problemy, a findings uznałby je za naprawione                                 |
+| Jedno naruszenie reguły na zasób (np. kilka otwartych `ingress`)                                | fingerprint w findings to reguła + plik + zasób, więc i tak byłoby jedno znalezisko                       |
+| `Idempotency-Key` w obrębie użytkownika, hash treści niezależny od kolejności plików            | klucze różnych klientów się nie zderzają; ta sama treść w innej kolejności to ta sama prośba              |
+| Klucz zajmowany przed zapisem skanu, FK `DEFERRABLE INITIALLY DEFERRED`                         | równoległa powtórka czeka na unikalnym kluczu i dostaje pierwszy skan zamiast drugiego                    |
+| Relay jako gorutyna w scanning, nie osobna usługa                                               | prościej; `FOR UPDATE SKIP LOCKED` pozwala uruchomić kilka instancji bez podwójnej wysyłki                |
+| Czasy outboxa z zegara serwisu, nie `now()` bazy                                                | relay porównuje je z zegarem serwisu; przy rozjechanych zegarach zdarzenie czekało bez powodu (test)      |
+| Skan bez naruszeń też wysyła `ScanCompleted`                                                    | tylko tak findings rozwiązuje naprawione problemy                                                         |
 
 ## Zmiany względem pierwotnego planu (naniesione w `ignore/PROJEKT.md` i `ignore/ZAKRES_PRAC.txt`)
 
@@ -85,7 +104,7 @@ Ustalenia wspólne dla wszystkich sesji:
 
 Gotowe, gdy: findings działa przez gateway, test 50 żądań przechodzi, `depguard` pilnuje granic.
 
-### Sesja 2: scanning + outbox — zamyka komunikację między modułami i niezawodność
+### Sesja 2: scanning + outbox — zamyka komunikację między modułami i niezawodność ✅ (2026-12-20)
 
 1. Model: `Resource`, `Violation`, `Scan`; port `Parser` (`Supports`, `Parse`) + parser Terraform
    (`hashicorp/hcl/v2`); interfejs `Rule` + 4 reguły (S3 public-read, SG 0.0.0.0/0,
@@ -122,12 +141,13 @@ Gotowe, gdy: pełny scenariusz CI działa: skan → bramka PENDING → PASS/FAIL
 
 ## Następny krok
 
-Sesja 2: scanning + outbox. Kontrakt zdarzenia, którego oczekuje findings (`POST /internal/events`):
-`{event_id, type: "ScanCompleted", scan_id, repository, scanned_at, violations: [{rule_id, severity, file,
-resource, message}]}`; odpowiedź 200 `{outcome: applied | duplicate | superseded}` (każde 200 = relay może
-oznaczyć wiersz outbox jako wysłany), 400 = zdarzenie złe, ponawianie nic nie da.
+Sesja 3: policy + MCP. Policy pyta findings (`GET /internal/...`), czy skan `scan_id` jest już przetworzony
+(`processed_events.scan_id`) i ile jest otwartych CRITICAL / HIGH w repozytorium; `scan_id` klient dostaje
+z `POST /scans`.
 
 ## Otwarte sprawy
 
 - Endpoint dla policy (`GET /internal/...`: czy skan przetworzony, liczby otwartych CRITICAL/HIGH) w sesji 3.
-- Prettier nie jest zainstalowany lokalnie (pre-commit też nie): tabele w Markdownie wyrównane ręcznie.
+- Na laptopie Go i `golangci-lint` są w `~/.local/go/bin` i `~/go/bin` (muszą być na PATH dla pre-commit).
+- `ignore/` jest od commitu `c96a320` w gicie (wcześniej poza nim): do decyzji, czy tak zostaje.
+- Prettier działa przez pre-commit (`pre-commit run prettier --files ...`).

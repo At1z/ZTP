@@ -22,7 +22,7 @@ Jeśli wymaganie nie ma sensu w projekcie, nie realizować na siłę: napisać d
 - [ ] Co najmniej dwa protokoły komunikacji, w tym MCP.
 - [ ] Architektura wnętrza modułu bardziej złożona niż same warstwy (porty i adaptery, CQRS albo event sourcing).
 - [x] Ochrona przed równoległymi zmianami, sprawdzona testem.
-- [ ] Zdarzenia nie giną przy awarii, a powtórzone żądanie nie wykona się drugi raz.
+- [x] Zdarzenia nie giną przy awarii, a powtórzone żądanie nie wykona się drugi raz.
 - [ ] Dwie decyzje architektoniczne w formie ADR, opisane w sprawozdaniu.
 - [x] Testy architektoniczne.
 

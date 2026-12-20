@@ -12,11 +12,11 @@ Model: Użytkownik, Rola, Uprawnienie, Token.
 Reguły: token wydawany tylko dla poprawnych danych logowania, ważny 10 minut i zawiera uprawnienia; nowy użytkownik dostaje rolę analyst, której nie da się usunąć; zawsze zostaje co najmniej jeden użytkownik z uprawnieniem iam:manage; zarządzać dostępem może tylko użytkownik z iam:manage.
 Przypadki użycia: zarejestruj się, zaloguj się, utwórz i usuń rolę lub uprawnienie, nadaj i odbierz uprawnienie roli, nadaj i odbierz rolę użytkownikowi, wyświetl użytkowników, role i uprawnienia.
 
-3. Skanowanie (scanning) - "Co jest nie tak w konfiguracji repozytorium?"
-Przyjmuje pliki Terraform i wykrywa naruszenia reguł bezpieczeństwa.
-Model: Skan, Naruszenie, Reguła.
-Reguły: powtórzone zlecenie z tym samym kluczem nie wykonuje się drugi raz.
-Przypadki użycia: zleć skan, pobierz wynik skanu.
+3. Skanowanie (scanning) - "Co jest nie tak w konfiguracji repozytorium?"  [ZROBIONE]
+Przyjmuje wszystkie pliki Terraform repozytorium i wykrywa naruszenia reguł bezpieczeństwa.
+Model: Skan, Naruszenie, Reguła, Zasób (typ, nazwa, plik, linia, atrybuty: znane albo nieznane), Klucz idempotentności.
+Reguły: publiczny ACL bucketu S3 (CRITICAL), grupa bezpieczeństwa otwarta na 0.0.0.0/0 (HIGH), publiczna baza RDS (HIGH), nieszyfrowany wolumin EBS (MEDIUM); wartość nieznana (zmienna, odwołanie) nigdy nie jest naruszeniem; plik bez parsera jest odrzucany; powtórzone zlecenie z tym samym kluczem i treścią zwraca pierwszy skan, z inną treścią to konflikt; skan i zdarzenie "skan zakończony" zapisują się razem.
+Przypadki użycia: zleć skan [ZROBIONE], pobierz wynik skanu [ZROBIONE], dostarcz zdarzenia z outboxa do Znalezisk [ZROBIONE].
 
 4. Znaleziska (findings, rdzeń) - "Co wykryto i w jakim jest stanie?"  [ZROBIONE, bez MCP]
 Prowadzi znalezisko od wykrycia, przez decyzję analityka, po naprawę.

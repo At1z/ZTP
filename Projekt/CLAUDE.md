@@ -26,7 +26,7 @@ Stan prac, decyzje i kolejne kroki: @docs/STATUS.md.
 
 ## Architektura
 
-Moduły: `gateway`, `auth`, `findings` (rdzeń) (gotowe), `scanning`, `policy`.
+Moduły: `gateway`, `auth`, `findings` (rdzeń), `scanning` (gotowe), `policy`.
 
 ```
 cmd/<usługa>/main.go        start usługi: konfiguracja z env i złożenie zależności
@@ -63,7 +63,7 @@ Nie mapuj kodów HTTP ręcznie w handlerach. Nieznany błąd to 500 bez szczegó
 
 ### Baza
 
-- Jeden PostgreSQL, osobny schemat na moduł (`auth`, później `scanning`, `findings`).
+- Jeden PostgreSQL, osobny schemat na moduł (`auth`, `scanning`, `findings`).
 - Migracje: nowy plik `NNN_opis.sql` w `internal/<moduł>/postgres/migrations/`, uruchamiany przez
   `postgres.Migrate`. **Nigdy nie edytuj migracji, która już została zastosowana.**
 - Zapytania z jawnym schematem (`auth.users`).

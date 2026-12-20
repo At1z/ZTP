@@ -11,3 +11,7 @@
 - Findings: paginacja listy, historia zmian statusu (audyt), zmiana severity znaleziska po zmianie reguły (zostaje z pierwszego wykrycia).
 - Findings: uwierzytelnianie wywołań /internal między modułami (chroni je tylko sieć Dockera, gateway ich nie wystawia).
 - HTTPS i zarządzanie sekretami: lokalnie HTTP i domyślne wartości w docker-compose (do nadpisania w .env).
+- Scanning: wyliczanie wartości (zmienne, locals, moduły, count/for_each, bloki dynamic) i pliki .tf.json; takie wartości są nieznane i nie dają naruszeń.
+- Scanning: ustawienia na poziomie konta (np. aws_ebs_encryption_by_default), przez co nieszyfrowany wolumin może być fałszywym alarmem (analityk akceptuje ryzyko).
+- Scanning: zmiana nazwy pliku daje nowe znalezisko (fingerprint z pliku), lista skanów i ich usuwanie, limit rozmiaru żądania ponad 1 MiB.
+- Scanning: podgląd i ręczne ponawianie odrzuconych zdarzeń outboxa (zostają w tabeli z last_error).
