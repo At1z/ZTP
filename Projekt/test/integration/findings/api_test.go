@@ -379,3 +379,119 @@ func TestExpiredRiskAcceptanceCountsAsOpenUntilNextScanSavesIt(t *testing.T) {
 		t.Errorf("after next scan: %+v, want open saved, version 3", f)
 	}
 }
+
+// --- scan summary for the quality gate ---
+
+type severityCounts struct {
+	Critical int `json:"CRITICAL"`
+	High     int `json:"HIGH"`
+	Medium   int `json:"MEDIUM"`
+	Low      int `json:"LOW"`
+}
+
+type scanSummary struct {
+	ScanID       string `json:"scan_id"`
+	Processed    bool   `json:"processed"`
+	Repository   string `json:"repository"`
+	LatestScanID string `json:"latest_scan_id"`
+	Superseded   bool   `json:"superseded"`
+	Counts       *struct {
+		Open         severityCounts `json:"open"`
+		Acknowledged severityCounts `json:"acknowledged"`
+		AcceptedRisk severityCounts `json:"accepted_risk"`
+		Resolved     severityCounts `json:"resolved"`
+	} `json:"counts"`
+}
+
+func (a *api) summary(t *testing.T, scanID string) scanSummary {
+	t.Helper()
+	var s scanSummary
+	a.call(t, http.MethodGet, "/internal/scans/"+scanID+"/summary", nil, nil, nil).Expect(t, http.StatusOK).Decode(t, &s)
+	return s
+}
+
+func TestSummaryOfScanNotReceivedYetIsNotProcessed(t *testing.T) {
+	t.Parallel()
+	api := newAPI(t)
+
+	s := api.summary(t, "scan-on-its-way")
+
+	if s.Processed || s.Counts != nil || s.ScanID != "scan-on-its-way" {
+		t.Errorf("summary = %+v, want not processed and no counts", s)
+	}
+}
+
+func TestSummaryCountsFindingsOfScannedRepositoryByStatus(t *testing.T) {
+	t.Parallel()
+	api := newAPI(t)
+	ev := api.scanEvent(
+		v("S3_PUBLIC_ACL", "CRITICAL", "aws_s3_bucket.logs"),
+		v("SG_OPEN_TO_WORLD", "HIGH", "aws_security_group.web"),
+		v("EBS_UNENCRYPTED", "MEDIUM", "aws_ebs_volume.data"),
+	)
+	api.deliver(t, ev)
+	other := api.scanEvent(v("SG_OPEN_TO_WORLD", "HIGH", "aws_security_group.db"))
+	other.Repository = "acme/other"
+	api.deliver(t, other)
+	sg := api.list(t, "?repository="+repo+"&severity=HIGH")[0]
+	api.triage(t, sg.ID, sg.Version, status("acknowledged"), analyst).Expect(t, http.StatusOK)
+
+	s := api.summary(t, ev.ScanID)
+
+	if !s.Processed || s.Superseded || s.Repository != repo || s.LatestScanID != ev.ScanID || s.Counts == nil {
+		t.Fatalf("summary = %+v, want processed, current scan of %s", s, repo)
+	}
+	if c := s.Counts; c.Open != (severityCounts{Critical: 1, Medium: 1}) || c.Acknowledged != (severityCounts{High: 1}) {
+		t.Errorf("counts = %+v, want open 1 CRITICAL + 1 MEDIUM, acknowledged 1 HIGH, other repository not counted", *c)
+	}
+}
+
+func TestSummaryCountsExpiredRiskAcceptanceAsOpen(t *testing.T) {
+	t.Parallel()
+	api := newAPI(t)
+	ev := api.scanEvent(v("SG_OPEN_TO_WORLD", "HIGH", "aws_security_group.web"))
+	api.deliver(t, ev)
+	f := api.only(t)
+	api.triage(t, f.ID, f.Version, acceptRisk("legacy", api.clock.Now().Add(time.Hour)), analyst).Expect(t, http.StatusOK)
+
+	if c := api.summary(t, ev.ScanID).Counts; c.AcceptedRisk.High != 1 || c.Open.High != 0 {
+		t.Fatalf("counts before expiry = %+v, want 1 accepted HIGH", *c)
+	}
+	api.clock.Advance(2 * time.Hour)
+	if c := api.summary(t, ev.ScanID).Counts; c.AcceptedRisk.High != 0 || c.Open.High != 1 {
+		t.Errorf("counts after expiry = %+v, want 1 open HIGH", *c)
+	}
+}
+
+func TestSummaryOfOlderScanArrivingLateIsSuperseded(t *testing.T) {
+	t.Parallel()
+	api := newAPI(t)
+	older := api.scanEvent(v("S3_PUBLIC_ACL", "CRITICAL", "aws_s3_bucket.logs"))
+	api.clock.Advance(time.Hour)
+	newer := api.scanEvent()
+	api.deliver(t, newer)
+	api.deliver(t, older)
+
+	s := api.summary(t, older.ScanID)
+
+	if !s.Processed || !s.Superseded || s.LatestScanID != newer.ScanID || s.Counts.Open.Critical != 0 {
+		t.Errorf("summary = %+v, want superseded by %s with the newer scan's counts", s, newer.ScanID)
+	}
+}
+
+func TestSummaryOfScanFollowedByNewerScanIsSuperseded(t *testing.T) {
+	t.Parallel()
+	api := newAPI(t)
+	first := api.scanEvent(v("S3_PUBLIC_ACL", "CRITICAL", "aws_s3_bucket.logs"))
+	api.deliver(t, first)
+	api.clock.Advance(time.Minute)
+	second := api.scanEvent()
+	api.deliver(t, second)
+
+	if s := api.summary(t, first.ScanID); !s.Superseded || s.LatestScanID != second.ScanID {
+		t.Errorf("summary of first = %+v, want superseded by %s", s, second.ScanID)
+	}
+	if s := api.summary(t, second.ScanID); s.Superseded || s.Counts.Resolved.Critical != 1 {
+		t.Errorf("summary of second = %+v, want current with 1 resolved CRITICAL", s)
+	}
+}
