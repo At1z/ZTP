@@ -24,24 +24,25 @@ repos:
       - id: prettier
         types_or: [markdown, yaml, json]
 
-  # Go tools run from the module directory and need golangci-lint and go on PATH.
+  # Go tools run in the project's toolbox container (Projekt/scripts/toolbox.sh), so only Docker is needed;
+  # LOCAL=1 git commit uses go and golangci-lint from PATH instead.
   - repo: local
     hooks:
       - id: go-mod-tidy
         name: go mod tidy
         language: system
-        entry: bash -c 'cd Projekt && go mod tidy -diff'
+        entry: Projekt/scripts/toolbox.sh go mod tidy -diff
         files: ^Projekt/(go\.(mod|sum)|.*\.go)$
         pass_filenames: false
       - id: golangci-lint-fmt
         name: golangci-lint fmt
         language: system
-        entry: bash -c 'cd Projekt && golangci-lint fmt'
+        entry: Projekt/scripts/toolbox.sh golangci-lint fmt
         types: [go]
         pass_filenames: false
       - id: golangci-lint
         name: golangci-lint run
         language: system
-        entry: bash -c 'cd Projekt && golangci-lint run'
+        entry: Projekt/scripts/toolbox.sh golangci-lint run
         types: [go]
         pass_filenames: false

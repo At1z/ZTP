@@ -3,6 +3,9 @@
 
 SERVICES := auth findings gateway policy scanning
 GO_TEST  := go test -race -count=1
+# Go, golangci-lint, curl and jq come from a container (scripts/toolbox.sh), so only Docker is needed.
+# LOCAL=1 make <target> uses the tools installed on this computer instead.
+TOOLBOX  := scripts/toolbox.sh
 
 .PHONY: help up down logs build test test-unit test-integration e2e check lint fmt tidy
 
@@ -20,27 +23,27 @@ logs: ## Follow logs of all services
 	docker compose logs --follow
 
 build: ## Build service binaries into bin/
-	@for s in $(SERVICES); do go build -o bin/$$s ./cmd/$$s || exit 1; done
+	$(TOOLBOX) sh -c 'for s in $(SERVICES); do go build -o bin/$$s ./cmd/$$s || exit 1; done'
 
 test: test-unit test-integration ## Run all tests
 
 test-unit: ## Run unit tests
-	$(GO_TEST) ./test/unit/...
+	$(TOOLBOX) $(GO_TEST) ./test/unit/...
 
 test-integration: ## Run integration tests (needs Docker)
-	$(GO_TEST) ./test/integration/...
+	$(TOOLBOX) $(GO_TEST) ./test/integration/...
 
 e2e: ## Whole system in Docker on a fresh database: gate FAIL and PASS, Bruno collection (port 18080)
-	scripts/e2e.sh
+	$(TOOLBOX) scripts/e2e.sh
 
 check: lint test e2e ## Everything: lint, unit and integration tests, then e2e on real containers
 
 lint: ## Check formatting and run linters
-	golangci-lint fmt --diff
-	golangci-lint run
+	$(TOOLBOX) golangci-lint fmt --diff
+	$(TOOLBOX) golangci-lint run
 
 fmt: ## Format Go code
-	golangci-lint fmt
+	$(TOOLBOX) golangci-lint fmt
 
 tidy: ## Tidy go.mod and go.sum
-	go mod tidy
+	$(TOOLBOX) go mod tidy
