@@ -92,6 +92,8 @@ Ostatnia aktualizacja: 2026-12-20, gałąź `PolicyAndMCP` (sesja 3 zamknięta).
 | MCP jako drugi adapter w findings, nie osobna usługa                                            | te same przypadki użycia i reguły bez duplikacji; moduł ma dwa wejścia (REST, MCP)                        |
 | MCP bezstanowy, tylko POST, pod `/findings/mcp`                                                 | działa za gatewayem jak każda trasa, bez sesji; gateway nie wymaga zmian                                  |
 | Kontrakt pisany ręcznie, pilnowany walidacją każdej odpowiedzi w testach                        | bez generatora; istniejące testy stają się testami kontraktu; schematy bez nieznanych pól łapią zmiany    |
+| Treść żądania do 1 MiB, ponad limit 400 z jasnym komunikatem (nie 413, bez wysyłki w częściach) | wystarcza na repozytoria z projektu (YAGNI); bez nowego rodzaju błędu i zmian kontraktów                  |
+| `ci-gate.sh` ponawia 502/503/504 jak `PENDING`, pomija `.terraform/`                            | chwilowa niedostępność modułu to nie błąd pipeline'u; pobrane moduły to cudzy kod (po przeglądzie)        |
 
 ## Zmiany względem pierwotnego planu (naniesione w `ignore/PROJEKT.md` i `ignore/ZAKRES_PRAC.txt`)
 

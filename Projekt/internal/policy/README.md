@@ -63,6 +63,8 @@ ani `unresolved`, skan zastąpiony nie ma `unresolved` (liczby należą do nowsz
 
 Użycie w pipeline: [scripts/ci-gate.sh](../../scripts/ci-gate.sh) wysyła pliki `.tf` z katalogu, odpytuje
 bramkę co sekundę, aż werdykt przestanie być `PENDING`, i kończy się kodem 0 (`PASS`), 1 (`FAIL`) albo 2 (błąd).
+Pomija `.terraform/` (moduły pobrane przez `terraform init` to nie kod repozytorium). Odpowiedź 502/503/504 albo brak
+połączenia traktuje jak `PENDING` do `GATE_TIMEOUT` (moduł właśnie startuje), inny błąd kończy od razu.
 
 ## Konfiguracja
 
