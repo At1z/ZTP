@@ -15,11 +15,20 @@ System przyjmuje pliki Terraform, wykrywa naruszenia reguł bezpieczeństwa i za
 make check
 ```
 
-Na komputerze trzeba mieć tylko **Docker** (uruchomiony, bez `sudo`) i `make`; bez `make`: `scripts/toolbox.sh`.
-Resztę (Go, golangci-lint, curl, jq, klient Dockera z Compose) ma obraz
+**Wystarczy Docker.** Na komputerze potrzebne są tylko:
+
+- **Docker**, uruchomiony i działający bez `sudo` (`docker ps` jako zwykły użytkownik, instalacja niżej),
+- **`make`** (na Linuxie zwykle jest; bez niego: `scripts/toolbox.sh`, wystarczy bash),
+- na macOS i Windows (Docker Desktop): włączony host networking, Settings → Resources → Network.
+
+Nie trzeba instalować Go, golangci-lint, curl, jq, Node ani Bruno: ma je obraz
 [scripts/toolbox.Dockerfile](scripts/toolbox.Dockerfile), który [scripts/toolbox.sh](scripts/toolbox.sh) buduje sam.
-Przez niego idą wszystkie cele Makefile (`test`, `lint`, `fmt`, `build`, `e2e`...) i hooki pre-commit z Go.
-Po kolei:
+Przez niego idą wszystkie cele Makefile z testami i narzędziami (`check`, `test`, `test-unit`,
+`test-integration`, `e2e`, `lint`, `fmt`, `tidy`, `build`); `up`, `down` i `logs` wołają samo `docker compose`.
+Tylko do commitowania trzeba mieć lokalnie program `pre-commit` (narzędzia Go hooków też idą przez kontener),
+patrz [Styl kodu i pre-commit](#styl-kodu-i-pre-commit).
+
+`make check` po kolei:
 
 1. `make lint`: formatowanie, lintery i testy architektoniczne (`depguard`),
 2. `make test`: testy jednostkowe i integracyjne z `-race`; integracyjne na prawdziwym PostgreSQL
@@ -33,8 +42,8 @@ kolejne biorą je z pamięci podręcznej (moduły i cache Go w wolumenie `iacsca
 
 Jak to działa: kontener z narzędziami dostaje gniazdo Dockera z komputera, więc kontenery testów i e2e stają
 obok niego; działa w sieci komputera (`--network host`, porty na `localhost`), jako bieżący użytkownik (pliki z `make fmt` czy
-`make build` są twoje), a repozytorium jest zamontowane pod tą samą ścieżką. Na Linuxie działa od razu; w Docker Desktop (macOS, Windows) trzeba włączyć
-host networking (Settings → Resources → Network).
+`make build` są twoje), a repozytorium jest zamontowane pod tą samą ścieżką. Dlatego na Docker Desktop
+potrzebny jest host networking.
 
 Dowolna komenda w kontenerze: `scripts/toolbox.sh go test ./test/unit/scanning/...`.
 
