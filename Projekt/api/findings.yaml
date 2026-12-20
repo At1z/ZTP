@@ -1,0 +1,284 @@
+openapi: 3.0.3
+info:
+  title: findings
+  version: 1.0.0
+  description: >-
+    Lifecycle of findings across scans: deduplication, triage with optimistic locking, risk acceptance.
+    Routes under /internal are for other modules only and are not exposed by the gateway.
+    See internal/findings/README.md.
+security:
+  - bearer: []
+paths:
+  /findings/health:
+    get:
+      security: []
+      responses:
+        "200": { $ref: "common.yaml#/components/responses/Health" }
+  /findings:
+    get:
+      summary: List findings (findings:read).
+      parameters:
+        - { name: repository, in: query, schema: { type: string } }
+        - name: status
+          in: query
+          description: effective status; an expired risk acceptance is open
+          schema: { $ref: "#/components/schemas/Status" }
+        - {
+            name: severity,
+            in: query,
+            schema: { $ref: "common.yaml#/components/schemas/Severity" },
+          }
+      responses:
+        "200":
+          description: Findings ordered by id.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Finding" }
+        "400": { $ref: "common.yaml#/components/responses/BadRequest" }
+        "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "common.yaml#/components/responses/Forbidden" }
+  /findings/{findingId}:
+    parameters:
+      - $ref: "#/components/parameters/FindingId"
+    get:
+      summary: Get a finding (findings:read); its version is the ETag.
+      responses:
+        "200":
+          description: The finding.
+          headers:
+            ETag: { schema: { type: string, example: '"3"' } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Finding" }
+        "400": { $ref: "common.yaml#/components/responses/BadRequest" }
+        "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "common.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "common.yaml#/components/responses/NotFound" }
+  /findings/{findingId}/status:
+    parameters:
+      - $ref: "#/components/parameters/FindingId"
+    patch:
+      summary: Triage a finding (findings:triage). Errors are checked in the order 400, 409, 422.
+      parameters:
+        - name: If-Match
+          in: header
+          required: true
+          description: the version the client saw, e.g. "3"
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status:
+                  type: string
+                  enum: [acknowledged, accepted_risk, open]
+                  description: resolved is set only by a scan (422)
+                reason: { type: string, description: required for accepted_risk }
+                until:
+                  {
+                    type: string,
+                    format: date-time,
+                    description: "required for accepted_risk, in the future",
+                  }
+      responses:
+        "200":
+          description: Changed; the new version is the ETag.
+          headers:
+            ETag: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Finding" }
+        "400": { $ref: "common.yaml#/components/responses/BadRequest" }
+        "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "common.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "common.yaml#/components/responses/NotFound" }
+        "409":
+          description: The finding changed since the client read it; read it again.
+          content:
+            application/json:
+              schema: { $ref: "common.yaml#/components/schemas/Error" }
+        "422":
+          description: Forbidden transition, e.g. resolved by hand or CRITICAL without findings:accept-critical.
+          content:
+            application/json:
+              schema: { $ref: "common.yaml#/components/schemas/Error" }
+  /findings/mcp:
+    post:
+      summary: MCP server (Streamable HTTP, stateless, JSON responses) with list_findings, get_finding, triage_finding.
+      description: >-
+        Needs findings:read; triage_finding also findings:triage. JSON-RPC 2.0 messages as defined by the
+        Model Context Protocol; a failed use case is a tool result with isError true. See the MCP section
+        of internal/findings/README.md.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, description: a JSON-RPC 2.0 request }
+      responses:
+        "200":
+          description: JSON-RPC response.
+          content:
+            application/json:
+              schema: { type: object }
+        "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "common.yaml#/components/responses/Forbidden" }
+    get:
+      summary: Standalone server stream; not offered by the stateless server.
+      responses:
+        "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "common.yaml#/components/responses/Forbidden" }
+        "405": { description: Method not allowed in stateless mode. }
+    delete:
+      summary: End a session; the stateless server has none.
+      responses:
+        "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "common.yaml#/components/responses/Forbidden" }
+        "405": { description: Method not allowed in stateless mode. }
+  /internal/events:
+    post:
+      summary: Receive a ScanCompleted event (from scanning, inside the Docker network only).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [event_id, type, scan_id, repository, scanned_at, violations]
+              properties:
+                event_id: { type: string }
+                type: { type: string, enum: [ScanCompleted] }
+                scan_id: { type: string }
+                repository: { type: string }
+                scanned_at: { type: string, format: date-time }
+                violations:
+                  type: array
+                  items:
+                    type: object
+                    required: [rule_id, severity, file, resource]
+                    properties:
+                      rule_id: { type: string }
+                      severity: { $ref: "common.yaml#/components/schemas/Severity" }
+                      file: { type: string }
+                      resource: { type: string }
+                      message: { type: string }
+      responses:
+        "200":
+          description: Accepted; do not send it again.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [outcome]
+                properties:
+                  outcome: { type: string, enum: [applied, duplicate, superseded] }
+        "400":
+          description: The event can never be accepted; do not retry it.
+          content:
+            application/json:
+              schema: { $ref: "common.yaml#/components/schemas/Error" }
+  /internal/scans/{scanId}/summary:
+    get:
+      summary: State of a scan's repository for the quality gate (from policy, inside the Docker network only).
+      security: []
+      parameters:
+        - name: scanId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: Always 200; a scan not received yet has processed false and no counts.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [scan_id, processed, superseded]
+                properties:
+                  scan_id: { type: string }
+                  processed: { type: boolean }
+                  repository: { type: string }
+                  latest_scan_id: { type: string, description: the scan the counts come from }
+                  superseded: { type: boolean }
+                  counts:
+                    type: object
+                    description: current findings of the repository by effective status and severity
+                    additionalProperties: false
+                    required: [open, acknowledged, accepted_risk, resolved]
+                    properties:
+                      open: { $ref: "#/components/schemas/SeverityCounts" }
+                      acknowledged: { $ref: "#/components/schemas/SeverityCounts" }
+                      accepted_risk: { $ref: "#/components/schemas/SeverityCounts" }
+                      resolved: { $ref: "#/components/schemas/SeverityCounts" }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    FindingId:
+      name: findingId
+      in: path
+      required: true
+      schema: { type: integer, format: int64, minimum: 1 }
+  schemas:
+    Status:
+      type: string
+      enum: [open, acknowledged, accepted_risk, resolved]
+    Finding:
+      type: object
+      additionalProperties: false
+      required:
+        [
+          id,
+          repository,
+          fingerprint,
+          rule_id,
+          severity,
+          file,
+          resource,
+          message,
+          status,
+          first_seen,
+          last_seen,
+          version,
+        ]
+      properties:
+        id: { type: integer, format: int64 }
+        repository: { type: string }
+        fingerprint:
+          { type: string, description: "sha256(rule_id, file, resource), unique in the repository" }
+        rule_id: { type: string }
+        severity: { $ref: "common.yaml#/components/schemas/Severity" }
+        file: { type: string }
+        resource: { type: string }
+        message: { type: string }
+        status: { $ref: "#/components/schemas/Status" }
+        risk_acceptance:
+          type: object
+          description: only while the risk acceptance holds
+          additionalProperties: false
+          required: [reason, until, accepted_by, accepted_at]
+          properties:
+            reason: { type: string }
+            until: { type: string, format: date-time }
+            accepted_by: { type: integer, format: int64 }
+            accepted_at: { type: string, format: date-time }
+        first_seen: { type: string, format: date-time }
+        last_seen: { type: string, format: date-time }
+        version: { type: integer, format: int64, description: send it in If-Match }
+    SeverityCounts:
+      type: object
+      additionalProperties: false
+      required: [CRITICAL, HIGH, MEDIUM, LOW]
+      properties:
+        CRITICAL: { type: integer }
+        HIGH: { type: integer }
+        MEDIUM: { type: integer }
+        LOW: { type: integer }

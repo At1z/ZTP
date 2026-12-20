@@ -8,6 +8,7 @@ import (
 
 	"iacscanner/internal/findings/app"
 	"iacscanner/internal/findings/httpapi"
+	"iacscanner/internal/findings/mcpapi"
 	findingsdb "iacscanner/internal/findings/postgres"
 	"iacscanner/internal/platform/postgres"
 	"iacscanner/test/integration/testclock"
@@ -32,7 +33,8 @@ func Start(t *testing.T) *Server {
 		t.Fatal(err)
 	}
 	clock := testclock.New()
-	srv := httptest.NewServer(httpapi.NewRouter(app.NewService(findingsdb.NewStore(pool), clock.Now)))
+	svc := app.NewService(findingsdb.NewStore(pool), clock.Now)
+	srv := httptest.NewServer(httpapi.NewRouter(svc, mcpapi.NewHandler(svc)))
 	t.Cleanup(srv.Close)
 	return &Server{URL: srv.URL, Clock: clock}
 }

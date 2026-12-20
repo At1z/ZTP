@@ -19,14 +19,15 @@ var secret = []byte("unit-test-secret-0123456789abcdefgh")
 func TestNewRouterRejectsInvalidModuleURL(t *testing.T) {
 	const valid = "http://127.0.0.1:1"
 	for _, url := range []string{"", "auth:8080", "://bad"} {
-		if _, err := gateway.NewRouter(gateway.Routes{AuthURL: url, FindingsURL: valid, ScanningURL: valid}, verifier(t)); err == nil {
-			t.Errorf("NewRouter(AuthURL=%q) error = nil, want error", url)
-		}
-		if _, err := gateway.NewRouter(gateway.Routes{AuthURL: valid, FindingsURL: url, ScanningURL: valid}, verifier(t)); err == nil {
-			t.Errorf("NewRouter(FindingsURL=%q) error = nil, want error", url)
-		}
-		if _, err := gateway.NewRouter(gateway.Routes{AuthURL: valid, FindingsURL: valid, ScanningURL: url}, verifier(t)); err == nil {
-			t.Errorf("NewRouter(ScanningURL=%q) error = nil, want error", url)
+		for name, routes := range map[string]gateway.Routes{
+			"AuthURL":     {AuthURL: url, FindingsURL: valid, ScanningURL: valid, PolicyURL: valid},
+			"FindingsURL": {AuthURL: valid, FindingsURL: url, ScanningURL: valid, PolicyURL: valid},
+			"ScanningURL": {AuthURL: valid, FindingsURL: valid, ScanningURL: url, PolicyURL: valid},
+			"PolicyURL":   {AuthURL: valid, FindingsURL: valid, ScanningURL: valid, PolicyURL: url},
+		} {
+			if _, err := gateway.NewRouter(routes, verifier(t)); err == nil {
+				t.Errorf("NewRouter(%s=%q) error = nil, want error", name, url)
+			}
 		}
 	}
 }
@@ -82,10 +83,16 @@ func TestGatewayDoesNotExposeInternalModuleRoutes(t *testing.T) {
 	gw := newGateway(t, module.URL)
 	token := issue(t, secret, identity.Identity{UserID: 1, Permissions: []string{"findings:read"}})
 
-	resp := send(t, http.MethodPost, gw.URL+"/internal/events", http.Header{"Authorization": {"Bearer " + token}})
+	for _, route := range []struct{ method, path string }{
+		{http.MethodPost, "/internal/events"},
+		{http.MethodGet, "/internal/scans/s1/summary"},
+	} {
+		resp := send(t, route.method, gw.URL+route.path, http.Header{"Authorization": {"Bearer " + token}})
 
-	if resp.StatusCode != http.StatusNotFound || module.calls() != 0 {
-		t.Errorf("status = %d, module calls = %d; want 404 and no call", resp.StatusCode, module.calls())
+		if resp.StatusCode != http.StatusNotFound || module.calls() != 0 {
+			t.Errorf("%s %s: status = %d, module calls = %d; want 404 and no call",
+				route.method, route.path, resp.StatusCode, module.calls())
+		}
 	}
 }
 
@@ -140,6 +147,32 @@ func TestScansNeedToken(t *testing.T) {
 	}
 }
 
+func TestGatewayRoutesGatesWithIdentity(t *testing.T) {
+	module := newUpstream(t)
+	gw := newGateway(t, module.URL)
+	caller := identity.Identity{UserID: 5, Permissions: []string{"gates:read"}}
+
+	resp := send(t, http.MethodGet, gw.URL+"/gates/s1",
+		http.Header{"Authorization": {"Bearer " + issue(t, secret, caller)}})
+
+	if resp.StatusCode != http.StatusTeapot {
+		t.Fatalf("status = %d, want it forwarded", resp.StatusCode)
+	}
+	got := module.last(t)
+	if id, ok := identity.FromHeaders(got.header); got.path != "/gates/s1" || !ok || id.UserID != 5 {
+		t.Errorf("module got path %q, identity %+v", got.path, id)
+	}
+}
+
+func TestGatesNeedToken(t *testing.T) {
+	module := newUpstream(t)
+	gw := newGateway(t, module.URL)
+
+	if resp := send(t, http.MethodGet, gw.URL+"/gates/s1", nil); resp.StatusCode != http.StatusUnauthorized || module.calls() != 0 {
+		t.Errorf("status = %d, module calls = %d; want 401 and no call", resp.StatusCode, module.calls())
+	}
+}
+
 // --- authentication ---
 
 func TestPublicRoutesNeedNoToken(t *testing.T) {
@@ -152,6 +185,7 @@ func TestPublicRoutesNeedNoToken(t *testing.T) {
 		{http.MethodGet, "/auth/health"},
 		{http.MethodGet, "/findings/health"},
 		{http.MethodGet, "/scans/health"},
+		{http.MethodGet, "/gates/health"},
 	} {
 		resp := send(t, route.method, gw.URL+route.path, nil)
 		if resp.StatusCode != http.StatusTeapot {
@@ -290,7 +324,7 @@ func (u *upstream) calls() int { return len(u.requests) }
 // newGateway routes every module to moduleURL.
 func newGateway(t *testing.T, moduleURL string) *httptest.Server {
 	t.Helper()
-	router, err := gateway.NewRouter(gateway.Routes{AuthURL: moduleURL, FindingsURL: moduleURL, ScanningURL: moduleURL}, verifier(t))
+	router, err := gateway.NewRouter(gateway.Routes{AuthURL: moduleURL, FindingsURL: moduleURL, ScanningURL: moduleURL, PolicyURL: moduleURL}, verifier(t))
 	if err != nil {
 		t.Fatalf("NewRouter() error = %v", err)
 	}

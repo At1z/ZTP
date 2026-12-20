@@ -19,6 +19,7 @@ type Routes struct {
 	AuthURL     string
 	FindingsURL string
 	ScanningURL string
+	PolicyURL   string
 }
 
 // NewRouter builds the gateway router. Every route requires a valid token
@@ -36,6 +37,10 @@ func NewRouter(routes Routes, verifier TokenVerifier) (http.Handler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("scanning route: %w", err)
 	}
+	policyProxy, err := newProxy(routes.PolicyURL)
+	if err != nil {
+		return nil, fmt.Errorf("policy route: %w", err)
+	}
 
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID, middleware.Logger, middleware.Recoverer)
@@ -49,12 +54,14 @@ func NewRouter(routes Routes, verifier TokenVerifier) (http.Handler, error) {
 	r.Get("/auth/health", authProxy.ServeHTTP)
 	r.Get("/findings/health", findingsProxy.ServeHTTP)
 	r.Get("/scans/health", scanningProxy.ServeHTTP)
+	r.Get("/gates/health", policyProxy.ServeHTTP)
 
 	r.Group(func(r chi.Router) {
 		r.Use(authenticate(verifier))
 		r.Mount("/auth", authProxy)
 		r.Mount("/findings", findingsProxy)
 		r.Mount("/scans", scanningProxy)
+		r.Mount("/gates", policyProxy)
 	})
 
 	return r, nil

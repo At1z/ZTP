@@ -106,3 +106,40 @@ func Reconcile(existing []*Finding, scan ScanResult, now time.Time) Reconciliati
 	}
 	return rec
 }
+
+// ScanSummary is the state of a repository's findings as a quality gate sees it after a scan.
+type ScanSummary struct {
+	ScanID string
+	// Processed is false until the scan event has been received.
+	Processed  bool
+	Repository string
+	// LatestScanID is the scan the findings reflect. It differs from ScanID when a newer
+	// scan of the repository was applied, before or after this one arrived.
+	LatestScanID string
+	// Counts holds findings by effective status (an expired risk acceptance is open) and severity.
+	Counts map[Status]map[Severity]int
+}
+
+// Superseded reports whether the findings reflect a newer scan than this one.
+func (s ScanSummary) Superseded() bool {
+	return s.Processed && s.LatestScanID != s.ScanID
+}
+
+// Summarize counts the findings of a repository after the scan scanID of it was processed.
+func Summarize(scanID, repository string, state RepositoryState, findings []*Finding, now time.Time) ScanSummary {
+	sum := ScanSummary{
+		ScanID:       scanID,
+		Processed:    true,
+		Repository:   repository,
+		LatestScanID: state.LastScanID,
+		Counts:       make(map[Status]map[Severity]int),
+	}
+	for _, f := range findings {
+		st := f.EffectiveStatus(now)
+		if sum.Counts[st] == nil {
+			sum.Counts[st] = make(map[Severity]int)
+		}
+		sum.Counts[st][f.Detection.Severity]++
+	}
+	return sum
+}

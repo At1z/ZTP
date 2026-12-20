@@ -1,7 +1,7 @@
 MODUŁY
 
 1. Brama (gateway) - "Którędy wchodzi żądanie i czy wolno je przepuścić?"  [ZROBIONE]
-Jedno wejście REST (i MCP) do systemu, kieruje żądania do właściwych modułów.
+Jedno wejście REST (i MCP) do systemu, kieruje żądania do właściwych modułów (/auth, /scans, /findings z /findings/mcp, /gates; /internal nigdy).
 Model: Trasa, Token, Tożsamość (id użytkownika + uprawnienia).
 Reguły: żądanie bez ważnego tokenu jest odrzucane (401), chyba że trasa jest jawnie publiczna (rejestracja, logowanie, health); tożsamość przysłana przez klienta w nagłówkach jest zawsze usuwana; token nie trafia do modułów, tylko tożsamość.
 Przypadki użycia: przekaż żądanie do modułu.
@@ -18,17 +18,17 @@ Model: Skan, Naruszenie, Reguła, Zasób (typ, nazwa, plik, linia, atrybuty: zna
 Reguły: publiczny ACL bucketu S3 (CRITICAL), grupa bezpieczeństwa otwarta na 0.0.0.0/0 (HIGH), publiczna baza RDS (HIGH), nieszyfrowany wolumin EBS (MEDIUM); wartość nieznana (zmienna, odwołanie) nigdy nie jest naruszeniem; plik bez parsera jest odrzucany; powtórzone zlecenie z tym samym kluczem i treścią zwraca pierwszy skan, z inną treścią to konflikt; skan i zdarzenie "skan zakończony" zapisują się razem.
 Przypadki użycia: zleć skan [ZROBIONE], pobierz wynik skanu [ZROBIONE], dostarcz zdarzenia z outboxa do Znalezisk [ZROBIONE].
 
-4. Znaleziska (findings, rdzeń) - "Co wykryto i w jakim jest stanie?"  [ZROBIONE, bez MCP]
+4. Znaleziska (findings, rdzeń) - "Co wykryto i w jakim jest stanie?"  [ZROBIONE]
 Prowadzi znalezisko od wykrycia, przez decyzję analityka, po naprawę.
 Model: Znalezisko (status, ważność, wersja, akceptacja ryzyka).
 Reguły: dozwolone przejścia stanów (resolved ustawia tylko skan), akceptacja ryzyka z uzasadnieniem i terminem w przyszłości, wygasła akceptacja liczy się jako otwarte, krytyczne akceptuje tylko zatwierdzający (uprawnienie findings:accept-critical), deduplikacja po fingerprincie, wykrywanie równoległych zmian (wersja + If-Match), powtórzone zdarzenie nic nie zmienia, spóźniony starszy skan nie zmienia znalezisk.
-Przypadki użycia: przyjmij wyniki skanu [ZROBIONE], potwierdź znalezisko [ZROBIONE], zaakceptuj ryzyko [ZROBIONE], odwołaj akceptację [ZROBIONE], wyszukaj znaleziska i pobierz jedno [ZROBIONE]. MCP: sesja 3.
+Przypadki użycia: przyjmij wyniki skanu [ZROBIONE], potwierdź znalezisko [ZROBIONE], zaakceptuj ryzyko [ZROBIONE], odwołaj akceptację [ZROBIONE], wyszukaj znaleziska i pobierz jedno [ZROBIONE], podsumuj skan dla bramki [ZROBIONE]. MCP: narzędzia list_findings, get_finding, triage_finding na tych samych przypadkach użycia [ZROBIONE].
 
-5. Polityka (policy) - "Czy tę wersję można wdrożyć?"
-Wydaje werdykt bramki jakości dla skanu.
-Model: Polityka (progi), Werdykt (przeszło, nie przeszło, w toku).
-Reguły: zero otwartych krytycznych, limit wysokich, "w toku" do czasu przetworzenia skanu.
-Przypadki użycia: sprawdź bramkę dla skanu.
+5. Polityka (policy) - "Czy tę wersję można wdrożyć?"  [ZROBIONE]
+Wydaje werdykt bramki jakości dla skanu. Bez bazy: o stan pyta Znaleziska przy każdym żądaniu.
+Model: Progi (max CRITICAL, max HIGH z konfiguracji), Stan skanu (z Znalezisk), Bramka (werdykt PASS / FAIL / PENDING, powody).
+Reguły: "w toku" (PENDING) do czasu przetworzenia skanu; nierozwiązane = otwarte + potwierdzone (acknowledged nie przepuszcza, tylko akceptacja ryzyka); wygasła akceptacja = otwarte; FAIL, gdy nierozwiązanych CRITICAL lub HIGH jest więcej niż próg (domyślnie 0), z powodem dla każdego progu; MEDIUM i LOW nie blokują; skan zastąpiony nowszym to FAIL z prośbą o nowy skan (stan repozytorium pochodzi z cudzego skanu); brak odpowiedzi Znalezisk to 503, nigdy zgadnięty werdykt.
+Przypadki użycia: sprawdź bramkę dla skanu [ZROBIONE].
 
 KOMUNIKACJA
 - Klient -> Brama -> moduły: REST, Brama sprawdza token wydany przez Autoryzację i przekazuje modułom tożsamość (nagłówki X-User-Id, X-User-Permissions). Moduły są dostępne tylko przez Bramę.

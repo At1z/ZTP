@@ -1,0 +1,10 @@
+meta {
+  name: MCP
+  seq: 7
+}
+
+docs {
+  The findings MCP server (Streamable HTTP, stateless) at /findings/mcp, behind the gateway with the user's token.
+  Each request is a JSON-RPC call; an MCP client (e.g. an AI assistant) sends the same. The tools call the same
+  use cases as REST, so the same rules hold. Run after "4 Findings": it reads the findings of that scan.
+}

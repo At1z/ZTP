@@ -15,3 +15,7 @@
 - Scanning: ustawienia na poziomie konta (np. aws_ebs_encryption_by_default), przez co nieszyfrowany wolumin może być fałszywym alarmem (analityk akceptuje ryzyko).
 - Scanning: zmiana nazwy pliku daje nowe znalezisko (fingerprint z pliku), lista skanów i ich usuwanie, limit rozmiaru żądania ponad 1 MiB.
 - Scanning: podgląd i ręczne ponawianie odrzuconych zdarzeń outboxa (zostają w tabeli z last_error).
+- Policy: historia werdyktów i werdykt dla konkretnego commita (findings trzyma tylko aktualny stan repozytorium, więc skan zastąpiony nowszym dostaje FAIL z prośbą o nowy skan), cache odpowiedzi findings.
+- Gałęzie: findings nie rozróżnia gałęzi, dwie gałęzie tego samego repozytorium dzielą znaleziska (skan jednej rozwiązuje znaleziska drugiej). Obejście: w CI podawać repozytorium jako np. acme/infra@gałąź.
+- MCP: sesje, powiadomienia serwer → klient, zasoby i prompty (tylko narzędzia, tryb bezstanowy), OAuth dla klientów MCP (token JWT wklejany ręcznie, żyje 10 minut).
+- Kontrakty: własne odpowiedzi gatewaya (401 bez tokena, 404 dla /internal, 502 gdy moduł nie działa) nie są w kontraktach modułów; testy gatewaya nie walidują kontraktu. Generowanie kodu z OpenAPI (kontrakt pisany ręcznie, pilnowany testami).

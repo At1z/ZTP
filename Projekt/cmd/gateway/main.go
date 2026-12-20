@@ -37,6 +37,10 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	policyURL, err := config.MustEnv("POLICY_URL")
+	if err != nil {
+		return err
+	}
 	secret, err := config.MustEnv("JWT_SECRET")
 	if err != nil {
 		return err
@@ -46,7 +50,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	router, err := gateway.NewRouter(gateway.Routes{AuthURL: authURL, FindingsURL: findingsURL, ScanningURL: scanningURL}, verifier)
+	router, err := gateway.NewRouter(gateway.Routes{AuthURL: authURL, FindingsURL: findingsURL, ScanningURL: scanningURL, PolicyURL: policyURL}, verifier)
 	if err != nil {
 		return err
 	}

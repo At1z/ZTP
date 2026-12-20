@@ -1,0 +1,107 @@
+openapi: 3.0.3
+info:
+  title: scanning
+  version: 1.0.0
+  description: >-
+    Full scans of Terraform files. A scan and its ScanCompleted event (outbox) are saved in one transaction;
+    the event reaches findings at least once. See internal/scanning/README.md.
+security:
+  - bearer: []
+paths:
+  /scans/health:
+    get:
+      security: []
+      responses:
+        "200": { $ref: "common.yaml#/components/responses/Health" }
+  /scans:
+    post:
+      summary: Scan all IaC files of a repository (scans:create).
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: >-
+            Scoped to the caller. The same key with the same files (in any order) returns the first scan;
+            the same key with other files is 409.
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [repository, files]
+              properties:
+                repository: { type: string, example: acme/infra }
+                files:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required: [path, content]
+                    properties:
+                      path: { type: string, example: main.tf }
+                      content: { type: string }
+      responses:
+        "201":
+          description: Scanned (or the earlier scan with this key).
+          headers:
+            Location:
+              schema: { type: string, example: /scans/0b6b2c4e-7d6a-4a8e-9a39-3f2f1e0c9d11 }
+            Idempotent-Replayed:
+              description: "true when the key was used before and this is the first scan's answer"
+              schema: { type: string, enum: ["true"] }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Scan" }
+        "400": { $ref: "common.yaml#/components/responses/BadRequest" }
+        "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "common.yaml#/components/responses/Forbidden" }
+        "409": { $ref: "common.yaml#/components/responses/Conflict" }
+  /scans/{scanId}:
+    get:
+      summary: Get a scan with its violations (scans:read).
+      parameters:
+        - name: scanId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: The scan.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Scan" }
+        "400": { $ref: "common.yaml#/components/responses/BadRequest" }
+        "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "common.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "common.yaml#/components/responses/NotFound" }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    Scan:
+      type: object
+      additionalProperties: false
+      required: [id, repository, scanned_at, files, resources, violations]
+      properties:
+        id: { type: string, format: uuid, description: "pass it to GET /gates/{scanId}" }
+        repository: { type: string }
+        scanned_at: { type: string, format: date-time }
+        files: { type: integer }
+        resources: { type: integer }
+        violations:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [rule_id, severity, file, line, resource, message]
+            properties:
+              rule_id:
+                type: string
+                enum: [S3_PUBLIC_ACL, SG_OPEN_TO_WORLD, RDS_PUBLICLY_ACCESSIBLE, EBS_UNENCRYPTED]
+              severity: { $ref: "common.yaml#/components/schemas/Severity" }
+              file: { type: string }
+              line: { type: integer }
+              resource: { type: string, example: aws_s3_bucket.logs }
+              message: { type: string }

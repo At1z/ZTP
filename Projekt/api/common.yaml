@@ -1,0 +1,70 @@
+# Shared pieces of the module contracts, referenced from api/<module>.yaml.
+openapi: 3.0.3
+info:
+  title: Shared components
+  version: 1.0.0
+paths: {}
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        Verified by the gateway only. Modules get the identity in X-User-Id and X-User-Permissions headers
+        set by the gateway; headers sent by a client are always removed.
+  schemas:
+    Error:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: string
+          description: Message for the caller; an unknown error is just "internal error".
+    Severity:
+      type: string
+      enum: [LOW, MEDIUM, HIGH, CRITICAL]
+  responses:
+    Health:
+      description: The service is up.
+      content:
+        text/plain:
+          schema:
+            type: string
+            enum: [ok]
+    BadRequest:
+      description: Malformed or incomplete input.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unauthorized:
+      description: No valid token (no identity).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Forbidden:
+      description: The caller lacks the required permission.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    NotFound:
+      description: No such resource.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Conflict:
+      description: Clashes with the current state.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    RuleViolation:
+      description: A correct request that a domain rule forbids.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Unavailable:
+      description: A module this one depends on cannot answer now; retry later.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }

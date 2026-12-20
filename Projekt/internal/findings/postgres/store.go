@@ -130,6 +130,17 @@ func (s *Store) MarkEventProcessed(ctx context.Context, eventID, scanID, reposit
 	return tag.RowsAffected() == 1, nil
 }
 
+// ScanRepository returns the repository of a processed scan.
+func (s *Store) ScanRepository(ctx context.Context, scanID string) (string, bool, error) {
+	var repository string
+	err := s.db.QueryRow(ctx, `
+		SELECT repository FROM findings.processed_events WHERE scan_id = $1 LIMIT 1`, scanID).Scan(&repository)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
+	}
+	return repository, err == nil, err
+}
+
 // LockRepository takes a transaction-scoped advisory lock on the repository.
 func (s *Store) LockRepository(ctx context.Context, repository string) error {
 	_, err := s.db.Exec(ctx, `SELECT pg_advisory_xact_lock($1, hashtext($2))`, repositoryLockSpace, repository)

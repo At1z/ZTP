@@ -23,6 +23,7 @@ func TestStatusOf(t *testing.T) {
 		{apperr.NotFound("x"), http.StatusNotFound},
 		{apperr.Conflict("x"), http.StatusConflict},
 		{apperr.RuleViolation("x"), http.StatusUnprocessableEntity},
+		{apperr.Unavailable("x"), http.StatusServiceUnavailable},
 		{errors.New("database is down"), http.StatusInternalServerError},
 	}
 	for _, tc := range tests {

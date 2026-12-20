@@ -1,0 +1,33 @@
+meta {
+  name: Gate of fixed commit - PASS
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/gates/{{fixedScanId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{analystToken}}
+}
+
+script:pre-request {
+  await new Promise((resolve) => setTimeout(resolve, 2000));
+}
+
+tests {
+  test("status 200", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+
+  test("PASS without reasons", function () {
+    const gate = res.getBody();
+    expect(gate.verdict).to.equal("PASS");
+    expect(gate.unresolved).to.eql({ CRITICAL: 0, HIGH: 0 });
+    expect(gate.reasons).to.have.lengthOf(0);
+    expect(gate).to.not.have.property("superseded_by");
+  });
+}

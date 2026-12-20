@@ -1,0 +1,21 @@
+meta {
+  name: Gate without permission - 403
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/gates/{{fixedScanId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+tests {
+  test("status 403: admin has iam:manage only", function () {
+    expect(res.getStatus()).to.equal(403);
+  });
+}

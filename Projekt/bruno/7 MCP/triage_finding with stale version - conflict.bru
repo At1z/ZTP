@@ -1,0 +1,39 @@
+meta {
+  name: triage_finding with stale version - conflict
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/findings/mcp
+  body: json
+  auth: bearer
+}
+
+headers {
+  Accept: application/json, text/event-stream
+}
+
+auth:bearer {
+  token: {{analystToken}}
+}
+
+body:json {
+  {
+    "jsonrpc": "2.0",
+    "id": 4,
+    "method": "tools/call",
+    "params": {
+      "name": "triage_finding",
+      "arguments": { "id": {{criticalId}}, "version": 1, "status": "acknowledged" }
+    }
+  }
+}
+
+tests {
+  test("tool error: conflict, as 409 over REST", function () {
+    const result = res.getBody().result;
+    expect(result.isError).to.equal(true);
+    expect(result.content[0].text).to.match(/^conflict: /);
+  });
+}

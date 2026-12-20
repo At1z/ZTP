@@ -3,9 +3,11 @@ package app
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"iacscanner/internal/findings/domain"
+	"iacscanner/internal/platform/apperr"
 )
 
 // Service runs the findings use cases.
@@ -86,6 +88,31 @@ func (s *Service) IngestScan(ctx context.Context, scan domain.ScanResult) (Inges
 			domain.RepositoryState{LastScanID: scan.ScanID, LastScannedAt: scan.ScannedAt})
 	})
 	return outcome, err
+}
+
+// ScanSummary tells whether a scan was processed and counts the findings of its repository,
+// for the quality gate. A scan not received yet is reported as not processed, not as missing:
+// its event may still be on its way.
+func (s *Service) ScanSummary(ctx context.Context, scanID string) (domain.ScanSummary, error) {
+	if strings.TrimSpace(scanID) == "" {
+		return domain.ScanSummary{}, apperr.Invalid("scan id is required")
+	}
+	repository, processed, err := s.store.ScanRepository(ctx, scanID)
+	if err != nil || !processed {
+		return domain.ScanSummary{ScanID: scanID}, err
+	}
+	// Findings are read before the repository state: a scan is applied in one transaction
+	// that also saves the state, so if the state still names this scan, no newer scan
+	// was applied before the findings were read either. Otherwise the summary is superseded.
+	findings, err := s.store.ListFindings(ctx, Filter{Repository: repository})
+	if err != nil {
+		return domain.ScanSummary{}, err
+	}
+	state, err := s.store.RepositoryState(ctx, repository)
+	if err != nil {
+		return domain.ScanSummary{}, err
+	}
+	return domain.Summarize(scanID, repository, state, findings, s.now()), nil
 }
 
 // Finding returns one finding.

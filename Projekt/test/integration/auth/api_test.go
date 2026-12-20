@@ -23,7 +23,10 @@ const (
 	adminPassword = authserver.AdminPassword
 )
 
-func TestMain(m *testing.M) { os.Exit(testdb.Main(m)) }
+func TestMain(m *testing.M) {
+	apitest.UseContract("auth")
+	os.Exit(testdb.Main(m))
+}
 
 // --- registration and login ---
 

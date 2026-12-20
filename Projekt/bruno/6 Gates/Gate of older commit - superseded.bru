@@ -1,0 +1,34 @@
+meta {
+  name: Gate of older commit - superseded
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/gates/{{insecureScanId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{analystToken}}
+}
+
+tests {
+  test("status 200", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+
+  test("FAIL: the findings come from a newer scan, not this one", function () {
+    expect(res.getBody().verdict).to.equal("FAIL");
+    expect(res.getBody().superseded_by).to.equal(bru.getVar("fixedScanId"));
+    expect(res.getBody().reasons[0]).to.include("scan again");
+    expect(res.getBody()).to.not.have.property("unresolved");
+  });
+}
+
+docs {
+  Findings keeps only the current state of a repository, which now comes from the newer scan, so it says
+  nothing about the code of the older one. The gate fails it and names the newer scan in superseded_by:
+  passing it would let CI through on someone else's scan.
+}

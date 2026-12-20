@@ -13,8 +13,8 @@ Rozszerzalność (OCP): nowy format IaC, np. Kubernetes YAML, to nowa implementa
 | `gateway` ✅ | Jedyne wejście REST: reverse proxy (`httputil.ReverseProxy`), weryfikacja JWT, tożsamość przekazywana modułom w nagłówkach `X-User-*` | Prosta (infrastruktura) |
 | `auth` ✅ | Rejestracja i logowanie (JWT), RBAC: role → uprawnienia, API do zarządzania rolami i uprawnieniami (`iam:manage`) | Uproszczona: warstwy domain / app / adaptery |
 | `scanning` ✅ | Przyjmuje skan, parsuje, uruchamia reguły, publikuje `ScanCompleted` przez outbox | Średnia: potok parser → reguły, porty i adaptery |
-| `findings` (**rdzeń**) ✅ | Cykl życia znaleziska, deduplikacja, triage, serwer MCP | Pełna domena |
-| `policy` | Bramka jakości, werdykt PASS/FAIL/PENDING. **Bezstanowa**: polityka w konfiguracji, bez bazy | Prosta |
+| `findings` (**rdzeń**) ✅ | Cykl życia znaleziska, deduplikacja, triage, serwer MCP (drugi adapter wejściowy) | Pełna domena |
+| `policy` ✅ | Bramka jakości, werdykt PASS/FAIL/PENDING. **Bezstanowa**: progi w konfiguracji (env), bez bazy | Prosta: domena + port `Findings` + adapter REST |
 
 Każdy moduł ma osobny folder, własny model i kontrakt. Jeden Postgres, osobny schemat dla modułów ze stanem (`auth`, `scanning`, `findings`), brak odczytów między schematami.
 
@@ -52,7 +52,7 @@ plik .tf -> Parser -> []Resource -> Rule.Check(resource) -> []Violation -> Findi
 ## Pojęcia
 - **Violation**: jednorazowy wynik jednego skanu.
 - **Finding**: trwały obiekt między skanami (status, wersja, first/last seen), któremu zmienia się status.
-- **Policy**: progi decydujące, czy skan przechodzi (np. 0 otwartych CRITICAL, max 5 HIGH, zaakceptowane ryzyko się nie liczy).
+- **Policy**: progi decydujące, czy skan przechodzi (domyślnie 0 nierozwiązanych CRITICAL i 0 HIGH; nierozwiązane = `open` + `acknowledged`, zaakceptowane ryzyko się nie liczy, MEDIUM i LOW nie blokują).
 
 ## Reguły domenowe (`findings`)
 
@@ -91,10 +91,12 @@ Każde inne przejście, w tym ręczne ustawienie `resolved`, to naruszona reguł
    - niedozwolone przejście albo CRITICAL bez roli zatwierdzającego → **422** (naruszona reguła),
    - nieaktualna wersja → **409** (konflikt stanu),
    - sukces podbija wersję.
-6. **Bramka**: `GET /gates/{scanId}` → `policy` pyta `findings` (REST) o stan repozytorium:
-   - `findings` nie przetworzyło jeszcze tego `scanId` → **PENDING** (klient ponawia),
-   - inaczej porównuje otwarte znaleziska (z wygasłym ryzykiem liczonym jako otwarte) z polityką z konfiguracji → **PASS** albo **FAIL** z powodami.
-7. **MCP**: serwer w `findings` (oficjalne Go SDK MCP, transport HTTP, ten sam JWT) z narzędziami `list_findings`, `get_finding`, `triage_finding` wywołuje te same przypadki użycia co REST (inny adapter).
+6. **Bramka**: `GET /gates/{scanId}` → `policy` pyta `findings` (`GET /internal/scans/{scanId}/summary`) o stan repozytorium:
+   - `findings` nie przetworzyło jeszcze tego `scanId` → **PENDING** (klient ponawia; nieznany `scanId` też, bo zdarzenie może być w drodze),
+   - inaczej porównuje nierozwiązane znaleziska (`open` + `acknowledged`, wygasłe ryzyko liczone jako `open`) z progami `GATE_MAX_CRITICAL` / `GATE_MAX_HIGH` (domyślnie 0) → **PASS** albo **FAIL** z powodem dla każdego przekroczonego progu,
+   - skan zastąpiony nowszym (`superseded`): **FAIL** z prośbą o nowy skan i `superseded_by` (stan repozytorium pochodzi z cudzego skanu),
+   - `findings` nie odpowiada → **503** (nigdy zgadnięty werdykt).
+7. **MCP**: serwer w `findings` (oficjalne `modelcontextprotocol/go-sdk`, Streamable HTTP bezstanowy, `POST /findings/mcp` przez gateway z tym samym JWT) z narzędziami `list_findings`, `get_finding`, `triage_finding` wywołuje te same przypadki użycia co REST (adapter `mcpapi`). Błąd przypadku użycia = błąd narzędzia z prefiksem rodzaju (`conflict:`, `rule violation:`...).
 
 ```
 Analityk/CI --REST--> gateway --> auth
@@ -127,14 +129,15 @@ Reguły: zawsze zostaje co najmniej jeden użytkownik z `iam:manage` (422; zmian
 ## Mapowanie na wymagania 4.0
 | Wymaganie | Realizacja |
 |---|---|
-| 3+ moduły | `scanning`, `findings`, `policy` (+ `auth`, `gateway`) |
-| 2 protokoły, w tym MCP | REST + MCP |
+| 3+ moduły | ✅ `scanning`, `findings`, `policy` (+ `auth`, `gateway`) |
+| 2 protokoły, w tym MCP | ✅ REST + MCP (`findings/mcpapi`, testy prawdziwym klientem SDK, też przez gateway) |
 | Architektura wnętrza | Porty i adaptery w `findings` (domena bez `pgx`/`chi`). Prostszy potok w `scanning`. Bezstanowe `policy` bez bazy (uzasadnienie w ADR) |
 | Równoległe zmiany | ✅ `version` + `If-Match`, test 50 równoległych PATCH: 1 × 200, 49 × 409 |
 | Zdarzenia nie giną | Outbox w transakcji w `scanning` |
 | Powtórzone żądanie | `idempotency_keys` (`scanning`) + `processed_events` (`findings`) |
 | Rodzaje błędów | 400 złe dane, 422 naruszona reguła, 409 konflikt stanu (+ 401, 403, 404); mapowanie w jednym miejscu: `platform/apperr` + `platform/httpjson`. Działa w `auth` |
-| Testy integracyjne | testcontainers-go, prawdziwy Postgres, przez kontrakt |
+| Kontrakt modułu | ✅ OpenAPI w `api/<moduł>.yaml`; każda odpowiedź w testach integracyjnych walidowana z kontraktem (`apitest.UseContract`), test zgodności tras routera z kontraktem |
+| Testy integracyjne | ✅ testcontainers-go, prawdziwy Postgres, każdy przypadek użycia przez kontrakt |
 | Testy architektoniczne | ✅ `depguard` w golangci-lint (`make lint`, pre-commit, CI): domena bez HTTP/bazy, `app` bez adapterów, moduły się nie importują |
 | Ciągłość pracy z AI | ✅ `CLAUDE.md` (konwencje, wczytywany automatycznie) importuje `docs/STATUS.md` (stan prac, aktualizowany po każdej sesji) |
 
@@ -146,7 +149,7 @@ Reguły: zawsze zostaje co najmniej jeden użytkownik z `iam:manage` (422; zmian
 ## Stos
 Go, chi, pgx, Postgres, golang-jwt, bcrypt, testcontainers-go, oficjalne Go SDK MCP, docker compose.
 
-Jakość i automatyzacja: `make` (start, testy, lint), golangci-lint (gofumpt, goimports, lintery), Prettier, `.editorconfig`, pre-commit, GitHub Actions (`ci-projekt.yml`: lint, unit, integration).
+Jakość i automatyzacja: `make` (start, testy, lint), golangci-lint (gofumpt, goimports, lintery), Prettier, `.editorconfig`, pre-commit, GitHub Actions (`ci-projekt.yml`: lint, unit, integration, build, e2e), kin-openapi (walidacja kontraktów w testach).
 
 ## Kolejne kroki
 - [ ] Repozytorium w organizacji prowadzącego (ankieta o dostęp na Delcie).
@@ -157,19 +160,22 @@ Jakość i automatyzacja: `make` (start, testy, lint), golangci-lint (gofumpt, g
 - [ ] Szablony ADR i sprawozdania.
 - [x] `findings`: domena (tabela przejść, reconcile), REST, przyjęcie zdarzeń, testy unit i integracyjne, test 50 PATCH.
 - [x] Testy architektoniczne (`depguard`).
-- [x] `scanning` (parser, reguły, REST, outbox, testy). Dalej `policy`.
+- [x] `scanning` (parser, reguły, REST, outbox, testy).
+- [x] `policy`: bramka PASS/FAIL/PENDING, endpoint podsumowania skanu w `findings`, testy, scenariusz CI w GitHub Actions.
 - [x] Outbox, idempotentność skanów.
-- [ ] MCP.
+- [x] MCP w `findings` (narzędzia na tych samych przypadkach użycia).
+- [x] Kontrakty OpenAPI dla modułów, sprawdzane testami.
 - [ ] Sprawozdanie (do 5 stron + diagramy).
 
 ## Dziennik prac
+- **2026-12-20** (gałąź `PolicyAndMCP`, sesja 3 planu): `findings` dostaje `GET /internal/scans/{id}/summary` (czy skan przetworzony, czy zastąpiony, liczby znalezisk wg statusu i severity; spójność bez transakcji dzięki kolejności odczytów). Moduł `policy` (bez bazy): `Thresholds.Evaluate` w domenie, port `Findings` + adapter REST (503, gdy findings nie odpowiada), `GET /gates/{scanId}` przez gateway, uprawnienie `gates:read`. Decyzje: `acknowledged` blokuje bramkę, progi 0/0, skan zastąpiony = FAIL „scan again” (najpierw PASS według stanu po nowszym; zmienione po przeglądzie kodu, bo przepuszczało commit na podstawie cudzego skanu). MCP w `findings` (`mcpapi`, oficjalne Go SDK, bezstanowy Streamable HTTP pod `/findings/mcp`, tylko POST). Kontrakty OpenAPI (`api/*.yaml`) walidowane przy każdej odpowiedzi w testach integracyjnych + test zgodności tras (złapał `/findings/mcp` wystawione dla wszystkich metod). `scripts/ci-gate.sh` + `examples/` + zadanie `e2e` w GitHub Actions (skan → FAIL, poprawka → PASS). Bruno: foldery Gates i MCP (56 żądań, 76 testów). Przegląd kodu (`/code-review high`): 6 znalezisk, wszystkie poprawione (klucz idempotencji z commitem i uruchomieniem, kod 2 dla błędów skryptu, duże repozytoria przez stdin, ponowienia w e2e, GET/DELETE `/findings/mcp` = 405, zastąpiony skan = FAIL).
 - **2026-12-20** (gałąź `Improvements`): porządki po przeglądzie: wspólne `platform/postgres.DB` (transakcje, migracje) dla store'ów auth, findings i scanning; wspólny klient testów `test/integration/apitest`; relay outboxa rezerwuje zdarzenia z dzierżawą 5 min i wysyła poza transakcją (test: relay padnięty w trakcie wysyłki, zdarzenie dochodzi po dzierżawie). Decyzja: `Severity` celowo osobno w scanning i findings.
 - **2026-12-20** (gałąź `Scan-Module`): moduł `scanning` (sesja 2 planu): model zasobu z wartościami znanymi i nieznanymi, parser Terraform (HCL), 4 reguły (także osobne zasoby providera v4+), `POST /scans` z `Idempotency-Key` (powtórka = pierwszy skan, inna treść = 409), `GET /scans/{id}`, transakcyjny outbox i relay (co najmniej raz, ponowienia, odrzucenie przy 400, `SKIP LOCKED`). Gateway wystawia `/scans`. Testy: unit dla każdej reguły (+/−), parsera, skanu, idempotentności i relaya; integracyjne dla każdego przypadku użycia, awarii findings i dwóch relayów; end-to-end przez gateway. Testy integracyjne znalazły błąd: `next_attempt_at` z zegara bazy zamiast serwisu. Bruno: folder Scans, findings zasilane prawdziwymi skanami.
 - **2026-12-16** (gałąź `findings`): moduł `findings` (sesja 1 planu): agregat `Finding` z regułami przejść, akceptacją ryzyka, wygasaniem i wersją, `Reconcile` w domenie, `POST /internal/events` (idempotentne przez `processed_events`, odporne na spóźnione skany przez `repo_scan_state`), `GET /findings`, `GET /findings/{id}`, `PATCH /findings/{id}/status` z `If-Match`. Gateway wystawia `/findings`, `/internal` nie. Testy: unit dla każdej reguły (+/-), integracyjne dla każdego przypadku użycia, end-to-end przez gateway, pytanie badawcze (1 × 200, 49 × 409). `depguard` jako testy architektoniczne, zadanie `build` w CI.
 - **2026-12-15** (gałąź `Gateway-Auth`): szkielet, `auth` (rejestracja, logowanie, RBAC, API ról), `gateway` (JWT), wspólne pakiety `platform`, testy unit i integracyjne (z end-to-end), golangci-lint + Prettier + pre-commit, Makefile, GitHub Actions, `CLAUDE.md` + `docs/STATUS.md`. Zmiany względem pierwotnego planu: rejestracja i zarządzanie rolami zamiast samego seeda, pełny RBAC zamiast roli w tabeli `users`, JWT weryfikuje tylko gateway, MCP idzie przez gateway.
 
 ## Future work: integracja z CI (GitHub Actions)
-Poza zakresem oceny, do zrobienia, jeśli zostanie czas. Zmiana pliku `.tf` w PR uruchamia skan automatycznie, a wynik bramki blokuje merge.
+Częściowo zrobione w sesji 3: `scripts/ci-gate.sh` (skan wszystkich `.tf`, odpytywanie bramki, kod wyjścia 0/1/2) i zadanie `e2e` w `ci-projekt.yml`, które stawia cały stack przez `docker compose`. Reszta poza zakresem oceny, do zrobienia, jeśli zostanie czas. Zmiana pliku `.tf` w PR uruchamia skan automatycznie, a wynik bramki blokuje merge.
 
 - **Workflow** `on: pull_request` z `paths: ["**/*.tf"]` jako wyzwalacz. Skan zawsze obejmuje **wszystkie** pliki `.tf` w repozytorium (`find`), nie tylko zmienione, bo na tym opiera się automatyczne `resolved`.
 - **Klient CLI `cmd/scanctl`** (rekomendowany): znajduje pliki, buduje payload, wysyła `POST /scans` z `Idempotency-Key` = SHA commita, odpytuje `GET /gates/{scanId}` dopóki jest `PENDING` (z limitem czasu) i kończy z kodem 0 (PASS) albo 1 (FAIL).

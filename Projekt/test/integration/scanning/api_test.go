@@ -7,10 +7,14 @@ import (
 	"sync"
 	"testing"
 
+	"iacscanner/test/integration/apitest"
 	"iacscanner/test/integration/testdb"
 )
 
-func TestMain(m *testing.M) { os.Exit(testdb.Main(m)) }
+func TestMain(m *testing.M) {
+	apitest.UseContract("scanning", "findings")
+	os.Exit(testdb.Main(m))
+}
 
 // --- start a scan ---
 

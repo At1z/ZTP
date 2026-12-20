@@ -1,0 +1,64 @@
+openapi: 3.0.3
+info:
+  title: policy
+  version: 1.0.0
+  description: >-
+    Quality gate for CI. Unresolved (open or acknowledged) CRITICAL and HIGH findings above the thresholds fail it.
+    See internal/policy/README.md.
+security:
+  - bearer: []
+paths:
+  /gates/health:
+    get:
+      security: []
+      responses:
+        "200": { $ref: "common.yaml#/components/responses/Health" }
+  /gates/{scanId}:
+    get:
+      summary: Verdict for a scan (gates:read). CI polls while it is PENDING.
+      parameters:
+        - name: scanId
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200":
+          description: PASS, FAIL or PENDING; a verdict is always 200.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [scan_id, verdict, reasons, thresholds]
+                properties:
+                  scan_id: { type: string }
+                  verdict: { type: string, enum: [PASS, FAIL, PENDING] }
+                  repository: { type: string, description: not for PENDING }
+                  reasons:
+                    type: array
+                    items: { type: string }
+                    description: one per exceeded threshold for FAIL (or why a superseded scan fails); why it waits for PENDING
+                  superseded_by:
+                    type: string
+                    description: the newer scan of the repository that replaced this one; the verdict is then FAIL (scan again)
+                  unresolved:
+                    type: object
+                    description: not for PENDING and not for a superseded scan
+                    additionalProperties: false
+                    required: [CRITICAL, HIGH]
+                    properties:
+                      CRITICAL: { type: integer }
+                      HIGH: { type: integer }
+                  thresholds:
+                    type: object
+                    additionalProperties: false
+                    required: [max_critical, max_high]
+                    properties:
+                      max_critical: { type: integer }
+                      max_high: { type: integer }
+        "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "common.yaml#/components/responses/Forbidden" }
+        "503": { $ref: "common.yaml#/components/responses/Unavailable" }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }

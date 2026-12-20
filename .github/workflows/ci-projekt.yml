@@ -65,3 +65,29 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker compose build
+
+  e2e:
+    # The whole system in Docker, used the way a pipeline uses it: scan, then wait for the gate.
+    runs-on: ubuntu-latest
+    env:
+      SCANNER_LOGIN: ci-bot
+      SCANNER_PASSWORD: ci-bot-password
+    steps:
+      - uses: actions/checkout@v4
+      - run: make up
+      - name: Register the scanner user
+        # The images have no healthcheck, so `make up` returns once containers run: retry until auth answers.
+        run: |
+          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors \
+            http://localhost:8080/auth/register -H 'Content-Type: application/json' \
+            -d "{\"login\":\"$SCANNER_LOGIN\",\"password\":\"$SCANNER_PASSWORD\"}"
+      - name: Insecure Terraform fails the gate
+        run: |
+          code=0
+          scripts/ci-gate.sh acme/infra examples/insecure || code=$?
+          [ "$code" -eq 1 ] || { echo "want FAIL verdict (exit 1), got exit $code" >&2; exit 1; }
+      - name: Fixed Terraform passes the gate
+        run: scripts/ci-gate.sh acme/infra examples/secure
+      - name: Logs
+        if: failure()
+        run: docker compose logs

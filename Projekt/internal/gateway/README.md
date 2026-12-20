@@ -12,6 +12,7 @@ i kieruje żądania do modułów jako reverse proxy. Nie ma własnej bazy ani lo
 | `/auth/*`     | [auth](../auth/README.md)         | `AUTH_URL`     |
 | `/scans/*`    | [scanning](../scanning/README.md) | `SCANNING_URL` |
 | `/findings/*` | [findings](../findings/README.md) | `FINDINGS_URL` |
+| `/gates/*`    | [policy](../policy/README.md)     | `POLICY_URL`   |
 | `/internal/*` | **nie jest wystawione** (404)     | —              |
 
 Token weryfikuje lokalnie wspólnym sekretem `JWT_SECRET` (ten sam, którym auth podpisuje), bez pytania auth.
@@ -35,7 +36,7 @@ Start: [cmd/gateway](../../cmd/gateway/main.go).
 
 ```sh
 go test -race ./test/unit/gateway/...          # trasy, publiczne ścieżki, podrobione nagłówki
-go test -race ./test/integration/gateway/...   # end-to-end: login, skan → znaleziska, triage przez gateway
+go test -race ./test/integration/gateway/...   # end-to-end: login, skan → znaleziska, triage, skan → bramka
 ```
 
 Bruno: folder `bruno/5 Security`.

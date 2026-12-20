@@ -1,0 +1,46 @@
+meta {
+  name: Scan fixed commit
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/scans
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: {{gateKey}}-fixed
+}
+
+auth:bearer {
+  token: {{analystToken}}
+}
+
+body:json {
+  {
+    "repository": "{{gateRepo}}",
+    "files": [
+      {
+        "path": "main.tf",
+        "content": "resource \"aws_s3_bucket\" \"logs\" {\n  acl = \"private\"\n}\n"
+      },
+      {
+        "path": "network.tf",
+        "content": "resource \"aws_security_group\" \"web\" {\n  ingress {\n    cidr_blocks = [\"10.0.0.0/8\"]\n  }\n}\n"
+      }
+    ]
+  }
+}
+
+script:post-response {
+  bru.setVar("fixedScanId", res.getBody().id);
+}
+
+tests {
+  test("status 201, no violations", function () {
+    expect(res.getStatus()).to.equal(201);
+    expect(res.getBody().violations).to.have.lengthOf(0);
+  });
+}
