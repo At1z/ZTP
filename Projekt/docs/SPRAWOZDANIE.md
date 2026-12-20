@@ -213,7 +213,7 @@ są rzadkie, to akceptowalne.
 - **Limity rozmiaru:** żądanie skanu do 1 MiB, zdarzenie do 32 MiB. Skan, którego zdarzenia nie da się
   dostarczyć, jest odrzucany od razu.
 
-Pełna lista świadomych pominięć jest w [ignore/POZA_ZAKRESEM.txt](../ignore/POZA_ZAKRESEM.txt).
+Pełna lista świadomych pominięć jest w [POZA_ZAKRESEM.md](POZA_ZAKRESEM.md).
 
 ## Diagramy (poza limitem stron)
 

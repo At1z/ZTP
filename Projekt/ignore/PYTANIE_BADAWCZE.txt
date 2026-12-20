@@ -1,3 +1,0 @@
-Ile z 50 jednoczesnych zmian statusu tego samego znaleziska system zapisze, a ile odrzuci jako konflikt?
-
-Pomiar: test wysyła równolegle 50 żądań zmiany statusu z tą samą wersją znaleziska i liczy odpowiedzi. Oczekiwany wynik: 1 zapisana, 49 odrzuconych (409), w bazie jedna spójna zmiana.

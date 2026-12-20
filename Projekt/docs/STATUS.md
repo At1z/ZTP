@@ -209,12 +209,13 @@ Gotowe, gdy: lint, `make test`, Bruno (57 żądań, 77 testów) i `ci-gate.sh` p
 ## Następny krok
 
 Projekt kompletny na 4.0: PR gałęzi `Docs`, potem wersja do oddania na Delcie (repozytorium w organizacji
-prowadzącego). Przed oddaniem: decyzja o `ignore/` w gicie (sprawozdanie linkuje `ignore/POZA_ZAKRESEM.txt`).
+prowadzącego).
 
 ## Otwarte sprawy
 
 - Na laptopie Go i `golangci-lint` są w `~/.local/go/bin` i `~/go/bin` (muszą być na PATH dla pre-commit).
-- `ignore/` jest od commitu `c96a320` w gicie (wcześniej poza nim): do decyzji, czy tak zostaje.
+- `ignore/` jest znowu poza gitem (`.gitignore`), lista pominięć przeniesiona do [POZA_ZAKRESEM.md](POZA_ZAKRESEM.md).
+  Na laptopie folder trzeba skopiować ręcznie (w gicie był od `c96a320` do sesji 5).
 - Prettier działa przez pre-commit (`pre-commit run prettier --files ...`).
 - Hooki pre-commit (`go mod tidy`, lint) widzą też nieśledzone pliki: przy dzieleniu pracy na commity trzeba
   odłożyć pliki z późniejszych commitów, a `go.mod` dodać w commicie, który pierwszy używa nowej zależności.

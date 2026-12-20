@@ -1,4 +1,8 @@
-ŚWIADOMIE POZA ZAKRESEM
+# Świadomie poza zakresem
+
+Rzeczy, których projekt celowo nie robi, z powodem lub obejściem. Decyzje z uzasadnieniem są w
+[STATUS.md](STATUS.md#decyzje-materiał-do-sprawozdania), a zmiany względem zgłoszenia w
+[sprawozdaniu](SPRAWOZDANIE.md#7-zmiany-względem-zgłoszenia).
 
 - Interfejs użytkownika: brak frontendu, tylko REST i MCP.
 - Powiadomienia: e-mail, Slack itp. o nowych znaleziskach.

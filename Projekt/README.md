@@ -7,6 +7,7 @@ System przyjmuje pliki Terraform, wykrywa naruszenia reguł bezpieczeństwa i za
 - ADR: [0001 outbox zamiast bezpośredniego REST](docs/adr/0001-outbox-zamiast-bezposredniego-rest.md),
   [0002 optimistic zamiast pessimistic locking](docs/adr/0002-optimistic-zamiast-pessimistic-locking.md)
 - Stan prac i decyzje: [docs/STATUS.md](docs/STATUS.md)
+- Świadomie poza zakresem: [docs/POZA_ZAKRESEM.md](docs/POZA_ZAKRESEM.md)
 
 ## Uruchomienie
 
