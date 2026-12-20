@@ -64,6 +64,8 @@ Ostatnia aktualizacja: 2026-12-20, gałąź `Docs` (sesja 5 zamknięta, do PR).
 - [x] **Dokumentacja** (sesja 5): [ADR 0001](adr/0001-outbox-zamiast-bezposredniego-rest.md),
       [ADR 0002](adr/0002-optimistic-zamiast-pessimistic-locking.md), [sprawozdanie](SPRAWOZDANIE.md) z diagramami C4,
       demo w README; test pytania badawczego powtórzony 40 razy: zawsze 1 × 200, 49 × 409.
+- [x] `make e2e` ([scripts/e2e.sh](../scripts/e2e.sh)): cały system w kontenerach na pustej bazie (osobny projekt
+      compose, port 18080), bramka FAIL / PASS, kolekcja Bruno; `make check` = lint + test + e2e.
 
 ## Decyzje (materiał do sprawozdania)
 

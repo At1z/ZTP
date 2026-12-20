@@ -9,6 +9,23 @@ System przyjmuje pliki Terraform, wykrywa naruszenia reguł bezpieczeństwa i za
 - Stan prac i decyzje: [docs/STATUS.md](docs/STATUS.md)
 - Świadomie poza zakresem: [docs/POZA_ZAKRESEM.md](docs/POZA_ZAKRESEM.md)
 
+## Jak przetestować wszystko
+
+```sh
+make check
+```
+
+Jedna komenda, wymaga Dockera, `curl` i `jq` (Go 1.27 i `golangci-lint` do testów i lintu). Po kolei:
+
+1. `make lint`: formatowanie, lintery i testy architektoniczne (`depguard`),
+2. `make test`: testy jednostkowe i integracyjne z `-race`; integracyjne na prawdziwym PostgreSQL
+   (testcontainers), moduły w procesie testu, także end-to-end przez gateway i MCP,
+3. `make e2e`: cały system na prawdziwych kontenerach z `docker-compose.yml`, na pustej bazie i porcie 18080
+   (nie rusza systemu z `make up`): użytkownik CI, bramka na `examples/insecure` (`FAIL`) i `examples/secure`
+   (`PASS`), cała kolekcja Bruno. Po wszystkim kontenery są usuwane (`KEEP=1 make e2e` je zostawia).
+
+Zatrzymuje się na pierwszym błędzie. Każdy krok działa też osobno.
+
 ## Uruchomienie
 
 ```sh
@@ -182,6 +199,8 @@ docker run --rm --network host -v "$PWD/bruno":/c -w /c node:22-alpine npx -y @u
 make test-unit          # jednostkowe (bez Dockera)
 make test-integration   # integracyjne na prawdziwym Postgresie (testcontainers, wymaga Dockera)
 make test               # wszystkie
+make e2e                # cały system w kontenerach: bramka FAIL / PASS, kolekcja Bruno
+make check              # lint + test + e2e
 ```
 
 Testy leżą w `test/unit/` i `test/integration/` w strukturze jak `internal/`; polecenia dla jednego modułu
