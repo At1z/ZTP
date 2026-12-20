@@ -128,6 +128,18 @@ paths:
               schema: { type: object }
         "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
         "403": { $ref: "common.yaml#/components/responses/Forbidden" }
+    get:
+      summary: Standalone server stream; not offered by the stateless server.
+      responses:
+        "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "common.yaml#/components/responses/Forbidden" }
+        "405": { description: Method not allowed in stateless mode. }
+    delete:
+      summary: End a session; the stateless server has none.
+      responses:
+        "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "common.yaml#/components/responses/Forbidden" }
+        "405": { description: Method not allowed in stateless mode. }
   /internal/events:
     post:
       summary: Receive a ScanCompleted event (from scanning, inside the Docker network only).

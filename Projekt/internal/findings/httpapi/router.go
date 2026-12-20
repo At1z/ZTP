@@ -34,7 +34,11 @@ func NewRouter(svc *app.Service, mcp http.Handler) http.Handler {
 	r.Route("/findings", func(r chi.Router) {
 		r.Get("/health", httpserver.Health)
 		if mcp != nil {
-			r.Post("/mcp", mcp.ServeHTTP) // stateless MCP: every call is one POST
+			// Stateless MCP: every call is one POST; GET (standalone stream) and DELETE (end session)
+			// get 405 from the MCP handler, as the spec expects, instead of falling to /{findingID}.
+			r.Post("/mcp", mcp.ServeHTTP)
+			r.Get("/mcp", mcp.ServeHTTP)
+			r.Delete("/mcp", mcp.ServeHTTP)
 		}
 
 		r.With(identity.RequirePermission(permissionRead)).Get("/", h.listFindings)
