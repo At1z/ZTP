@@ -18,6 +18,7 @@ Gateway nasłuchuje na `http://localhost:8080` i jest jedynym wejściem do syste
 curl http://localhost:8080/health        # gateway
 curl http://localhost:8080/auth/health   # auth przez gateway
 curl http://localhost:8080/findings/health
+curl http://localhost:8080/scans/health
 ```
 
 ## Struktura
@@ -53,7 +54,7 @@ make test               # wszystkie
 ## CI (GitHub Actions)
 
 Workflow `.github/workflows/ci-projekt.yml` uruchamia się przy każdym PR i pushu na `main`,
-gdy zmienia się coś w `Projekt/`. Ma trzy równoległe zadania:
+gdy zmienia się coś w `Projekt/`. Ma cztery równoległe zadania:
 
 - **lint**: `go mod tidy -diff` i `golangci-lint` (ta sama konfiguracja co lokalnie),
 - **unit**: `make test-unit`,
@@ -110,6 +111,36 @@ TOKEN=$(curl -s -X POST localhost:8080/auth/login \
 curl -H "Authorization: Bearer $TOKEN" localhost:8080/auth/roles
 ```
 
+## Scanning
+
+Przyjmuje **wszystkie** pliki IaC repozytorium (pełny skan), czyta zasoby parserem Terraform
+(`hashicorp/hcl/v2`), uruchamia reguły i przez outbox wysyła zdarzenie `ScanCompleted` do findings.
+
+| Metoda i ścieżka                                                           | Kto            | Opis                                  |
+| -------------------------------------------------------------------------- | -------------- | ------------------------------------- |
+| `POST /scans` + `Idempotency-Key` `{repository, files: [{path, content}]}` | `scans:create` | skan, 201 z naruszeniami i `Location` |
+| `GET /scans/{id}`                                                          | `scans:read`   | zapisany skan z naruszeniami          |
+
+| Reguła                    | Ważność  | Wykrywa                                                                                          |
+| ------------------------- | -------- | ------------------------------------------------------------------------------------------------ |
+| `S3_PUBLIC_ACL`           | CRITICAL | `acl = "public-read"` / `"public-read-write"` w `aws_s3_bucket` albo `aws_s3_bucket_acl`         |
+| `SG_OPEN_TO_WORLD`        | HIGH     | ruch przychodzący z `0.0.0.0/0` / `::/0` (`ingress` w `aws_security_group`, osobne zasoby reguł) |
+| `RDS_PUBLICLY_ACCESSIBLE` | HIGH     | `publicly_accessible = true` w `aws_db_instance` / `aws_rds_cluster_instance`                    |
+| `EBS_UNENCRYPTED`         | MEDIUM   | `aws_ebs_volume` bez `encrypted = true`                                                          |
+
+Wartości, których nie da się wyliczyć bez Terraforma (`var.x`, odwołania, funkcje), są „nieznane” i nigdy
+nie są naruszeniem: skaner zgłasza tylko to, co potrafi udowodnić.
+
+- **Idempotentność:** ten sam `Idempotency-Key` (w obrębie użytkownika) z tą samą treścią zwraca pierwszy skan
+  (201 + `Idempotent-Replayed: true`), z inną treścią daje 409.
+- **Outbox:** skan, naruszenia, klucz i zdarzenie zapisują się w jednej transakcji. Relay (w procesie scanning,
+  co sekundę) wysyła zdarzenia do findings co najmniej raz; przy błędzie ponawia z rosnącą przerwą (1 s, 2 s, 4 s...
+  do 1 min), odpowiedź 400 kończy ponawianie. Kilka relayów naraz nie wyśle tego samego zdarzenia
+  (`FOR UPDATE SKIP LOCKED`).
+
+Błędy: 400 złe dane (brak klucza, błąd składni z nazwą pliku i linią, nieobsługiwany plik), 401, 403,
+404 brak skanu, 409 klucz użyty dla innej treści.
+
 ## Findings
 
 Znalezisko to trwały obiekt między skanami: `open` → `acknowledged` → `accepted_risk`, a `resolved`
@@ -120,7 +151,7 @@ ustawia tylko system (gdy problemu nie ma w kolejnym pełnym skanie repozytorium
 | `GET /findings?repository=&status=&severity=`                                      | `findings:read`    | lista; wygasła akceptacja ryzyka liczy się jako `open` |
 | `GET /findings/{id}`                                                               | `findings:read`    | jedno znalezisko, wersja w nagłówku `ETag`             |
 | `PATCH /findings/{id}/status` + `If-Match: "<wersja>"` `{status, reason?, until?}` | `findings:triage`  | zmiana statusu (triage)                                |
-| `POST /internal/events` `ScanCompleted`                                            | tylko sieć Dockera | przyjęcie wyników skanu (nie ma go w gatewayu)         |
+| `POST /internal/events` `ScanCompleted`                                            | tylko sieć Dockera | przyjęcie wyników skanu od scanning (nie w gatewayu)   |
 
 Przejścia przy triage: `open` → `acknowledged`; `open`/`acknowledged` → `accepted_risk` (wymaga `reason` i
 `until` w przyszłości, CRITICAL tylko z `findings:accept-critical`); `accepted_risk` → `open` (odwołanie).
@@ -130,20 +161,16 @@ Błędy: 400 złe dane (brak `If-Match`, brak uzasadnienia), 409 nieaktualna wer
 
 ### Jak sprawdzić ręcznie
 
-Skanowania jeszcze nie ma, więc zdarzenie `ScanCompleted` wysyłamy prosto do findings z sieci Dockera:
-
 ```sh
 make up
 curl -s -X POST localhost:8080/auth/register -d '{"login":"alice","password":"alice-password"}'
 TOKEN=$(curl -s -X POST localhost:8080/auth/login \
   -d '{"login":"alice","password":"alice-password"}' | jq -r .access_token)
 
-docker run --rm --network projekt_default curlimages/curl:8.11.1 -s \
-  -X POST http://findings:8080/internal/events -H 'Content-Type: application/json' -d '{
-    "event_id":"e1","type":"ScanCompleted","scan_id":"s1","repository":"acme/infra",
-    "scanned_at":"2026-12-16T12:00:00Z",
-    "violations":[{"rule_id":"S3_PUBLIC_READ","severity":"HIGH","file":"main.tf",
-                   "resource":"aws_s3_bucket.logs","message":"public bucket"}]}'
+curl -s -X POST localhost:8080/scans -H "Authorization: Bearer $TOKEN" -H 'Idempotency-Key: commit-1' -d '{
+    "repository":"acme/infra",
+    "files":[{"path":"main.tf","content":"resource \"aws_s3_bucket\" \"logs\" {\n  acl = \"public-read\"\n}\n"}]}' | jq
+sleep 2                                                     # relay dostarcza zdarzenie do findings
 
 curl -s -H "Authorization: Bearer $TOKEN" localhost:8080/findings | jq
 curl -s -X PATCH localhost:8080/findings/1/status -H "Authorization: Bearer $TOKEN" \
@@ -154,10 +181,16 @@ curl -s -X PATCH localhost:8080/findings/1/status -H "Authorization: Bearer $TOK
 
 ### Bruno
 
-Kolekcja w `bruno/` (Bruno → Open Collection → wskaż folder `bruno`, środowisko `local`). Najpierw `make up`,
-a w drugim terminalu `make findings-port` (tymczasowo wystawia findings na `localhost:8081`, tylko do wysyłania
-zdarzeń `ScanCompleted`, bo gateway celowo nie wystawia `/internal`). Runner przechodzi cały scenariusz:
-logowanie i role, skan, deduplikacja, triage z 400/409/422, rozwiązanie i ponowne otwarcie, 401/403/404.
+Kolekcja w `bruno/` (Bruno → Open Collection → wskaż folder `bruno`, środowisko `local`). Najpierw `make up`.
+Runner przechodzi cały scenariusz: logowanie i role, skan z powtórką i błędami 400/409, znaleziska ze skanu,
+triage z 400/409/422, rozwiązanie i ponowne otwarcie kolejnymi skanami, 401/403/404.
+Żądania czytające znaleziska po skanie czekają 2 s na relay outboxa.
+
+Bez aplikacji Bruno (CLI w kontenerze):
+
+```sh
+docker run --rm --network host -v "$PWD/bruno":/c -w /c node:22-alpine npx -y @usebruno/cli run --env local
+```
 
 Pytanie badawcze (50 równoległych PATCH z tą samą wersją):
 
