@@ -168,6 +168,43 @@ func TestEventRejectedByFindingsIsNotRetried(t *testing.T) {
 	}
 }
 
+// crashingPublisher stops the relay in the middle of a delivery, as a killed process would:
+// the event is claimed but never marked.
+type crashingPublisher struct{ stop context.CancelFunc }
+
+func (p crashingPublisher) Publish(ctx context.Context, _ app.OutboxEvent) error {
+	p.stop()
+	return ctx.Err()
+}
+
+func TestEventOfCrashedRelayIsDeliveredAfterLease(t *testing.T) {
+	t.Parallel()
+	findings := findingsserver.Start(t)
+	a := newAPI(t, findings.URL)
+	a.startScan(t, &ciBot, newKey(), request(file{Path: "main.tf", Content: insecureTerraform})).
+		Expect(t, http.StatusCreated)
+
+	ctx, stop := context.WithCancel(context.Background())
+	if _, err := a.NewRelay(crashingPublisher{stop: stop}).DeliverPending(ctx); err == nil {
+		t.Fatal("the crashed relay reported no error")
+	}
+	if rows := a.outbox(t); rows[0].delivered || rows[0].attempts != 0 {
+		t.Fatalf("outbox = %+v, want the event still pending and unmarked", rows)
+	}
+
+	a.Clock.Advance(app.ClaimLease - time.Second)
+	if a.DeliverPending(t) != 0 {
+		t.Error("another relay took the event while it was still claimed")
+	}
+	a.Clock.Advance(time.Second)
+	if a.DeliverPending(t) != 1 {
+		t.Fatal("the event was not delivered after the lease")
+	}
+	if got := findingsOf(t, findings.URL); len(got) != 3 {
+		t.Errorf("findings = %+v, want 3", got)
+	}
+}
+
 // countingPublisher counts deliveries per event and is slow, so two relays overlap.
 type countingPublisher struct {
 	mu    sync.Mutex
