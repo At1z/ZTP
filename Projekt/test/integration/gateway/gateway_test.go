@@ -113,7 +113,7 @@ func TestScanThroughGatewayCreatesFindings(t *testing.T) {
 	header := bearer(token)
 	header.Set("Idempotency-Key", "commit-1")
 	body := `{"repository":"acme/infra","files":[{"path":"main.tf",` +
-		`"content":"resource \"aws_db_instance\" \"main\" {\n  publicly_accessible = true\n}\n"}]}`
+		`"content":"resource \"aws_db_instance\" \"main\" {\n  publicly_accessible = true\n  storage_encrypted = true\n}\n"}]}`
 	gw.call(t, http.MethodPost, "/scans", body, header).Expect(t, http.StatusCreated)
 	gw.call(t, http.MethodPost, "/scans", body, header).Expect(t, http.StatusCreated) // retry: no second scan
 	if n := gw.scanning.DeliverPending(t); n != 1 {
@@ -142,7 +142,7 @@ func TestCIScanThenGateFailsAndPassesAfterFix(t *testing.T) {
 		Expect(t, http.StatusCreated)
 	token := gw.login(t, "ci-bot", "ci-bot-password") // analyst: scans:create, gates:read
 
-	bad := gw.scan(t, token, "commit-1", `resource \"aws_db_instance\" \"main\" {\n  publicly_accessible = true\n}\n`)
+	bad := gw.scan(t, token, "commit-1", `resource \"aws_db_instance\" \"main\" {\n  publicly_accessible = true\n  storage_encrypted = true\n}\n`)
 	if v := gw.verdict(t, token, bad); v != "PENDING" {
 		t.Fatalf("verdict before delivery = %s, want PENDING", v)
 	}
@@ -151,7 +151,7 @@ func TestCIScanThenGateFailsAndPassesAfterFix(t *testing.T) {
 		t.Fatalf("verdict with public RDS = %s, want FAIL", v)
 	}
 
-	fixed := gw.scan(t, token, "commit-2", `resource \"aws_db_instance\" \"main\" {\n  publicly_accessible = false\n}\n`)
+	fixed := gw.scan(t, token, "commit-2", `resource \"aws_db_instance\" \"main\" {\n  publicly_accessible = false\n  storage_encrypted = true\n}\n`)
 	if v := gw.verdict(t, token, fixed); v != "PENDING" {
 		t.Fatalf("verdict of fix before delivery = %s, want PENDING", v)
 	}

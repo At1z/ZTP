@@ -4,8 +4,12 @@ package scanning_test
 import (
 	"net/http"
 	"os"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
+
+	"iacscanner/internal/scanning/domain"
 
 	"iacscanner/test/integration/apitest"
 	"iacscanner/test/integration/testdb"
@@ -63,6 +67,32 @@ func TestScanOfSecureRepositoryHasNoViolations(t *testing.T) {
 	}
 	if a.count(t, "outbox") != 1 {
 		t.Error("a clean scan must also send ScanCompleted, so findings resolves fixed problems")
+	}
+}
+
+// examples/catalog breaks every rule of the catalog once, with the real parser in between.
+func TestScanOfCatalogExampleReportsEveryRuleOnce(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t, unreachable(t))
+	content, err := os.ReadFile("../../../examples/catalog/main.tf")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s := scanOf(t, a.startScan(t, &ciBot, newKey(), request(file{Path: "main.tf", Content: string(content)})).
+		Expect(t, http.StatusCreated))
+
+	var got, want []string
+	for _, v := range s.Violations {
+		got = append(got, v.RuleID)
+	}
+	for _, rule := range domain.DefaultRules() {
+		want = append(want, rule.ID())
+	}
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("rules reported = %s\nwant each once  = %s", strings.Join(got, " "), strings.Join(want, " "))
 	}
 }
 
