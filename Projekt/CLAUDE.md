@@ -3,7 +3,7 @@
 System przyjmuje pliki Terraform, wykrywa naruszenia reguł bezpieczeństwa i zarządza znaleziskami
 (deduplikacja, triage, bramka jakości dla CI). Go, chi, pgx, PostgreSQL, Docker Compose.
 
-Pełny opis i wymagania na ocenę leżą lokalnie (poza gitem) w `ignore/PROJEKT.md` i `ignore/WYMAGANIA.md`.
+Pełny opis i wymagania na ocenę leżą lokalnie (poza gitem, `/ignore` w `.gitignore`) w `ignore/PROJEKT.md` i `ignore/WYMAGANIA.md`.
 Czytaj je przed pracą nad nowym modułem.
 
 Stan prac, decyzje i kolejne kroki: @docs/STATUS.md.
@@ -14,7 +14,7 @@ Stan prac, decyzje i kolejne kroki: @docs/STATUS.md.
 - `ignore/PROJEKT.md`: opis modułów, przepływ, dane, odhaczone „Kolejne kroki” i wpis w „Dziennik prac”,
 - `ignore/ZAKRES_PRAC.txt`: model, reguły i przypadki użycia modułów (oznacz `[ZROBIONE]`),
 - `ignore/REALIZACJA_WYMAGAN.txt`: znaczniki `[x]` / `[~]` / `[ ]` przy wymaganiach,
-- `ignore/POZA_ZAKRESEM.txt`: to, co świadomie pominęliśmy,
+- `docs/POZA_ZAKRESEM.md` (w gicie): to, co świadomie pominęliśmy,
 - `ignore/ZGLOSZENIE.txt` i `ignore/WYMAGANIA.md` zostawiamy bez zmian (wysłane zgłoszenie i treść wymagań);
   wyjątek: checkboxy w `WYMAGANIA.md`.
 
@@ -109,7 +109,9 @@ make lint / make fmt         # golangci-lint: format (gofumpt, goimports) + lint
 make                         # lista wszystkich komend
 ```
 
-- **Przed uznaniem pracy za skończoną: `make lint && make test`.**
+- **Przed uznaniem pracy za skończoną: `make lint && make test`** (albo całość: `make check`).
+- Cele Makefile i hooki Go idą przez kontener z narzędziami (`scripts/toolbox.sh`); `LOCAL=1` używa
+  narzędzi z komputera (szybciej, gdy Go jest zainstalowane).
 - Formatowanie: `.editorconfig` (LF, taby w Go, 2 spacje w YAML/MD/JSON), Go przez `golangci-lint fmt`,
   Markdown, YAML i JSON przez Prettier. Pilnuje tego pre-commit (`../.pre-commit-config.yaml`).
 - Nie wyłączaj linterów; `//nolint` tylko konkretny i z uzasadnieniem.

@@ -1,6 +1,6 @@
 # Stan prac
 
-Ostatnia aktualizacja: 2026-12-20, gałąź `Rules` (sesja 4 w toku).
+Ostatnia aktualizacja: 2026-12-20, gałąź `Docs` (sesja 5 zamknięta, do PR).
 
 ## Zrobione
 
@@ -47,7 +47,8 @@ Ostatnia aktualizacja: 2026-12-20, gałąź `Rules` (sesja 4 w toku).
 - [x] Testy: unit dla każdego werdyktu i granic progów; integracyjne policy na prawdziwym findings (także findings
       wyłączone); MCP prawdziwym klientem SDK (`test/integration/mcptest`), też przez gateway; end-to-end scenariusz CI
       przez gateway: skan → PENDING → FAIL → poprawka → PASS.
-- [x] CI: zadanie `e2e` (system w Dockerze, `scripts/ci-gate.sh` na `examples/insecure` → FAIL i `examples/secure` → PASS).
+- [x] CI: zadanie `e2e` (system w Dockerze, `scripts/ci-gate.sh` na `examples/insecure` → FAIL i `examples/secure` → PASS),
+      działa na GitHubie (od sesji 4 użytkownik z rolą `ci` przez `scripts/create-user.sh`).
 - [x] Bruno: foldery `6 Gates` i `7 MCP`, cała kolekcja przechodzi w CLI (56 żądań, 76 testów).
 - [x] Przegląd (`/code-review`) ostatniego PR: `ci-gate.sh` ponawia 502/503/504 i pomija `.terraform/`,
       treść ponad 1 MiB daje 400 z jasnym komunikatem.
@@ -60,6 +61,16 @@ Ostatnia aktualizacja: 2026-12-20, gałąź `Rules` (sesja 4 w toku).
       którego zdarzenie by się nie zmieściło (400, nic nie zapisane); triage nie cofa `last_seen` (test na store);
       skrót bcrypt dla nieznanego loginu liczony przy starcie; gateway nasłuchuje tylko na `127.0.0.1`.
       Bruno: 57 żądań, 77 testów.
+- [x] **Dokumentacja** (sesja 5): [ADR 0001](adr/0001-outbox-zamiast-bezposredniego-rest.md),
+      [ADR 0002](adr/0002-optimistic-zamiast-pessimistic-locking.md), [sprawozdanie](SPRAWOZDANIE.md) z diagramami C4,
+      demo w README; test pytania badawczego powtórzony 40 razy: zawsze 1 × 200, 49 × 409.
+- [x] `make e2e` ([scripts/e2e.sh](../scripts/e2e.sh)): cały system w kontenerach na pustej bazie (osobny projekt
+      compose, port 18080), bramka FAIL / PASS, kolekcja Bruno; `make check` = lint + test + e2e.
+- [x] Kontener z narzędziami ([scripts/toolbox.sh](../scripts/toolbox.sh), [toolbox.Dockerfile](../scripts/toolbox.Dockerfile)):
+      Go, golangci-lint v2.16.0, make, curl, jq, klient Dockera z Compose. Przez niego idą cele Makefile i hooki
+      pre-commit z Go, więc na komputerze wystarczy Docker; `LOCAL=1` = narzędzia lokalne (tak działa CI).
+      Bez sieci hosta (testcontainers przez `host.docker.internal`, e2e w sieci compose), więc działa też
+      na macOS i Windows (WSL2); sprawdzone na Linuxie.
 
 ## Decyzje (materiał do sprawozdania)
 
@@ -124,7 +135,7 @@ Ostatnia aktualizacja: 2026-12-20, gałąź `Rules` (sesja 4 w toku).
 
 ## Plan na resztę projektu
 
-4 sesje. Kolejność wynika z zależności: scanning wysyła wyniki do findings, a policy pyta findings,
+5 sesji (sesja 4 dodana po przeglądzie). Kolejność wynika z zależności: scanning wysyła wyniki do findings, a policy pyta findings,
 więc findings jest pierwsze. Po każdej sesji: `make lint && make test`, kilka małych commitów,
 aktualizacja śladu prac (patrz CLAUDE.md).
 
@@ -182,27 +193,37 @@ Gotowe, gdy: wysłany skan tworzy znaleziska, a powtórka i awaria findings nicz
 
 Gotowe, gdy: pełny scenariusz CI działa: skan → bramka PENDING → PASS/FAIL.
 
-### Sesja 4: przegląd, katalog reguł, dokumentacja i domknięcie
+### Sesja 4: przegląd kodu, katalog reguł, poprawki ✅ (2026-12-20, gałąź `Rules`, PR #10)
 
-0. Przegląd kodu i poprawki; katalog 20 reguł zamiast 4 (decyzja z 2026-12-20). ✅
+Plan zakładał samą dokumentację; po przeglądzie (`/code-review`) sesja zamieniła się w rozbudowę skanera
+i poprawki, a dokumentacja przeszła do sesji 5.
+
+1. Przegląd ostatniego PR: `ci-gate.sh` ponawia 502/503/504 i pomija `.terraform/`, treść ponad 1 MiB = jasne 400.
+2. Katalog 20 reguł zamiast 4 (pliki według obszaru AWS), każda z testem + i −, `examples/catalog` łamie każdą raz.
+3. Przegląd sesji 1–2: rejestracja daje `viewer`, zdarzenia do 32 MiB z kontrolą rozmiaru w scanning,
+   triage nie cofa `last_seen`, drobne poprawki bezpieczeństwa (`scripts/create-user.sh` dla CI i demo).
+
+Gotowe, gdy: lint, `make test`, Bruno (57 żądań, 77 testów) i `ci-gate.sh` przechodzą na świeżym systemie. ✅
+
+### Sesja 5: dokumentacja i domknięcie — bez nowych funkcji ✅ (2026-12-20, gałąź `Docs`)
+
 1. 2 ADR-y (`docs/adr/`): outbox zamiast bezpośredniego REST, optimistic zamiast pessimistic locking.
 2. Sprawozdanie (do 5 stron + diagramy C4): gdzie i jak spełniamy każde wymaganie, reguły z miejscem
    w kodzie i testem, wynik pytania badawczego, zmiany względem zgłoszenia.
 3. README: scenariusz demo krok po kroku (curl albo skrypt).
-4. Przegląd całości (`/code-review`), porządki, ostatnia aktualizacja dokumentów.
-5. Opcjonalnie, jeśli zostanie czas: klient `cmd/scanctl` + przykład użycia w GitHub Actions.
+4. Ostatnia aktualizacja dokumentów (`ignore/`), PR.
 
 ## Następny krok
 
-2 ADR-y, sprawozdanie z diagramami C4, scenariusz demo
-w README (jest już `scripts/ci-gate.sh` i `examples/`), przegląd całości. Punkt 5 planu (klient CI) w dużej części
-zrobiony jako `scripts/ci-gate.sh` + zadanie `e2e`.
+Projekt kompletny na 4.0: PR gałęzi `Docs`, potem wersja do oddania na Delcie (repozytorium w organizacji
+prowadzącego).
 
 ## Otwarte sprawy
 
-- Na laptopie Go i `golangci-lint` są w `~/.local/go/bin` i `~/go/bin` (muszą być na PATH dla pre-commit).
-- `ignore/` jest od commitu `c96a320` w gicie (wcześniej poza nim): do decyzji, czy tak zostaje.
+- Na laptopie Go i `golangci-lint` są w `~/.local/go/bin` i `~/go/bin`; potrzebne tylko z `LOCAL=1`
+  (domyślnie Makefile i hooki biorą narzędzia z kontenera).
+- `ignore/` jest znowu poza gitem (`.gitignore`), lista pominięć przeniesiona do [POZA_ZAKRESEM.md](POZA_ZAKRESEM.md).
+  Na laptopie folder trzeba skopiować ręcznie (w gicie był od `c96a320` do sesji 5).
 - Prettier działa przez pre-commit (`pre-commit run prettier --files ...`).
-- Zadanie `e2e` w GitHub Actions jeszcze nie ruszyło na GitHubie (sprawdzone lokalnie: skrypt na żywym systemie).
 - Hooki pre-commit (`go mod tidy`, lint) widzą też nieśledzone pliki: przy dzieleniu pracy na commity trzeba
   odłożyć pliki z późniejszych commitów, a `go.mod` dodać w commicie, który pierwszy używa nowej zależności.
