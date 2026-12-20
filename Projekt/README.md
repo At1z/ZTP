@@ -36,10 +36,46 @@ Zatrzymuje się na pierwszym błędzie. Każdy krok działa też osobno.
 | `make`, `curl`, `jq`, bash    | dowolna                       | Makefile i skrypty w `scripts/`                                     |
 | internet przy 1. uruchomieniu | —                             | moduły Go, obraz `postgres:17-alpine`, `node:22-alpine` z Bruno CLI |
 
-```sh
-go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
-export PATH="$PATH:$(go env GOPATH)/bin"   # jeśli golangci-lint nie jest na PATH
-```
+#### Instalacja (Linux z `apt`: Ubuntu, Debian)
+
+1. **Docker Engine z Compose**: <https://docs.docker.com/engine/install/> (Windows, macOS:
+   [Docker Desktop](https://docs.docker.com/desktop/)). Potem praca bez `sudo`:
+
+   ```sh
+   sudo usermod -aG docker $USER   # wyloguj się i zaloguj ponownie
+   docker ps                       # ma działać bez sudo
+   ```
+
+2. **Go 1.27.3+**: <https://go.dev/dl/>
+
+   ```sh
+   curl -LO https://go.dev/dl/go1.27.3.linux-amd64.tar.gz
+   sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf go1.27.3.linux-amd64.tar.gz
+   export PATH="$PATH:/usr/local/go/bin:$HOME/go/bin"   # dopisz do ~/.zshrc albo ~/.bashrc
+   go version
+   ```
+
+3. **golangci-lint v2.16.0** (do `~/go/bin`; inne sposoby: <https://golangci-lint.run/welcome/install/>):
+
+   ```sh
+   go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
+   golangci-lint version
+   ```
+
+4. **make, curl, jq**:
+
+   ```sh
+   sudo apt install make curl jq
+   ```
+
+Potem w folderze `Projekt/`: `make check`. Pierwsze uruchomienie trwa dłużej, bo pobiera samo:
+
+| Co                                                              | Skąd                              | Kto pobiera                      |
+| --------------------------------------------------------------- | --------------------------------- | -------------------------------- |
+| zależności Go (chi, pgx, testcontainers, SDK MCP…)              | proxy.golang.org                  | `go test`, `go build`            |
+| `postgres:17-alpine`                                            | public.ecr.aws (kopia Docker Hub) | testcontainers, `docker compose` |
+| `golang:1.27-alpine` (build), `distroless/static` (obraz usług) | public.ecr.aws, gcr.io            | `docker compose up --build`      |
+| `node:22-alpine` i `@usebruno/cli`                              | Docker Hub, npm                   | `make e2e`                       |
 
 - `make test-unit` potrzebuje tylko Go; Docker nie jest potrzebny.
 - `make test-integration` stawia własny kontener PostgreSQL (testcontainers), nie potrzebuje `make up`
