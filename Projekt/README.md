@@ -15,7 +15,7 @@ System przyjmuje pliki Terraform, wykrywa naruszenia reguł bezpieczeństwa i za
 make check
 ```
 
-Jedna komenda, wymaga Dockera, `curl` i `jq` (Go 1.27 i `golangci-lint` do testów i lintu). Po kolei:
+Jedna komenda (wymagania niżej). Po kolei:
 
 1. `make lint`: formatowanie, lintery i testy architektoniczne (`depguard`),
 2. `make test`: testy jednostkowe i integracyjne z `-race`; integracyjne na prawdziwym PostgreSQL
@@ -25,6 +25,28 @@ Jedna komenda, wymaga Dockera, `curl` i `jq` (Go 1.27 i `golangci-lint` do test�
    (`PASS`), cała kolekcja Bruno. Po wszystkim kontenery są usuwane (`KEEP=1 make e2e` je zostawia).
 
 Zatrzymuje się na pierwszym błędzie. Każdy krok działa też osobno.
+
+### Co trzeba mieć
+
+| Narzędzie                     | Wersja                        | Do czego                                                            |
+| ----------------------------- | ----------------------------- | ------------------------------------------------------------------- |
+| Docker z Compose v2           | uruchomiony demon, bez `sudo` | `make test-integration` (testcontainers), `make e2e`, `make up`     |
+| Go                            | 1.27.3 lub nowszy (`go.mod`)  | `make test`, `make lint`, `make build`                              |
+| golangci-lint                 | v2.16.0 (jak w CI)            | `make lint`                                                         |
+| `make`, `curl`, `jq`, bash    | dowolna                       | Makefile i skrypty w `scripts/`                                     |
+| internet przy 1. uruchomieniu | —                             | moduły Go, obraz `postgres:17-alpine`, `node:22-alpine` z Bruno CLI |
+
+```sh
+go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
+export PATH="$PATH:$(go env GOPATH)/bin"   # jeśli golangci-lint nie jest na PATH
+```
+
+- `make test-unit` potrzebuje tylko Go; Docker nie jest potrzebny.
+- `make test-integration` stawia własny kontener PostgreSQL (testcontainers), nie potrzebuje `make up`
+  i nie używa jego bazy. Docker musi działać dla bieżącego użytkownika (`docker ps` bez `sudo`).
+- Docker rootless albo Podman: ustaw `DOCKER_HOST` na ich gniazdo, a gdy kontener sprzątający
+  testcontainers (Ryuk) nie startuje, `TESTCONTAINERS_RYUK_DISABLED=true` (tak jest w CI).
+- `make e2e` używa portu 18080 (`E2E_PORT=... make e2e`, żeby zmienić), `make up` portu 8080.
 
 ## Uruchomienie
 
