@@ -76,5 +76,7 @@ func Call(t *testing.T, baseURL, method, path string, body any, caller *identity
 	if err != nil {
 		t.Fatal(err)
 	}
-	return Response{Status: resp.StatusCode, Header: resp.Header, Body: b}
+	r := Response{Status: resp.StatusCode, Header: resp.Header, Body: b}
+	checkContract(t, req, r)
+	return r
 }

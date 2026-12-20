@@ -19,7 +19,10 @@ import (
 	"iacscanner/test/integration/testdb"
 )
 
-func TestMain(m *testing.M) { os.Exit(testdb.Main(m)) }
+func TestMain(m *testing.M) {
+	apitest.UseContract("policy", "findings")
+	os.Exit(testdb.Main(m))
+}
 
 var (
 	ciBot   = identity.Identity{UserID: 30, Permissions: []string{"scans:create", "scans:read", "gates:read"}}

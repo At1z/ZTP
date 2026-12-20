@@ -9,10 +9,14 @@ import (
 	"time"
 
 	"iacscanner/internal/platform/identity"
+	"iacscanner/test/integration/apitest"
 	"iacscanner/test/integration/testdb"
 )
 
-func TestMain(m *testing.M) { os.Exit(testdb.Main(m)) }
+func TestMain(m *testing.M) {
+	apitest.UseContract("findings")
+	os.Exit(testdb.Main(m))
+}
 
 // --- receiving scan results ---
 
