@@ -118,14 +118,22 @@ func (s *Store) AddToOutbox(ctx context.Context, ev app.OutboxEvent) error {
 	return err
 }
 
-// PendingEvents returns due events, oldest first, locked; rows locked by another relay are skipped.
-func (s *Store) PendingEvents(ctx context.Context, now time.Time, limit int) ([]app.OutboxEvent, error) {
+// ClaimPendingEvents takes due events, oldest first, in one statement. Rows another relay
+// is claiming at the same moment are skipped.
+func (s *Store) ClaimPendingEvents(ctx context.Context, now, until time.Time, limit int) ([]app.OutboxEvent, error) {
 	rows, err := s.db.Query(ctx, `
-		SELECT id::text, type, payload, attempts FROM scanning.outbox
-		WHERE delivered_at IS NULL AND rejected_at IS NULL AND next_attempt_at <= $1
-		ORDER BY next_attempt_at, created_at
-		LIMIT $2
-		FOR UPDATE SKIP LOCKED`, now, limit)
+		WITH due AS (
+			SELECT id FROM scanning.outbox
+			WHERE delivered_at IS NULL AND rejected_at IS NULL AND next_attempt_at <= $1
+			ORDER BY next_attempt_at, created_at
+			LIMIT $3
+			FOR UPDATE SKIP LOCKED
+		), claimed AS (
+			UPDATE scanning.outbox o SET next_attempt_at = $2
+			FROM due WHERE o.id = due.id
+			RETURNING o.id, o.type, o.payload, o.attempts, o.created_at
+		)
+		SELECT id::text, type, payload, attempts FROM claimed ORDER BY created_at`, now, until, limit)
 	if err != nil {
 		return nil, err
 	}

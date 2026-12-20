@@ -40,9 +40,10 @@ type Store interface {
 	Scan(ctx context.Context, id string) (domain.Scan, error)
 
 	AddToOutbox(ctx context.Context, ev OutboxEvent) error
-	// PendingEvents returns up to limit events due for delivery at now, oldest first,
-	// locked until the transaction ends; events locked by another relay are skipped.
-	PendingEvents(ctx context.Context, now time.Time, limit int) ([]OutboxEvent, error)
+	// ClaimPendingEvents returns up to limit events due for delivery at now, oldest first,
+	// and moves their next attempt to until, so no other relay takes them meanwhile.
+	// A relay that dies before marking a claimed event leaves it to be delivered again after until.
+	ClaimPendingEvents(ctx context.Context, now, until time.Time, limit int) ([]OutboxEvent, error)
 	MarkDelivered(ctx context.Context, id string, at time.Time) error
 	// MarkRejected stops delivering an event the receiver will never accept.
 	MarkRejected(ctx context.Context, id, reason string, at time.Time) error
