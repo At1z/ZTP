@@ -110,14 +110,25 @@ func TestThresholdLetsThroughUpToItsLimit(t *testing.T) {
 	expectVerdict(t, lenient.Evaluate(processed(domain.SeverityCounts{Critical: 2}, domain.SeverityCounts{}, domain.SeverityCounts{})), domain.VerdictFail)
 }
 
-func TestSupersededScanIsJudgedByNewerScan(t *testing.T) {
+func TestSupersededScanFailsEvenWhenRepositoryIsClean(t *testing.T) {
 	state := processed(domain.SeverityCounts{}, domain.SeverityCounts{}, domain.SeverityCounts{})
 	state.Superseded, state.LatestScanID = true, "s2"
 
 	g := strict.Evaluate(state)
 
-	expectVerdict(t, g, domain.VerdictPass)
-	if g.SupersededBy != "s2" {
-		t.Errorf("superseded by = %q, want s2", g.SupersededBy)
+	expectVerdict(t, g, domain.VerdictFail)
+	if g.SupersededBy != "s2" || len(g.Reasons) != 1 || !strings.Contains(g.Reasons[0], "scan again") {
+		t.Errorf("gate = %+v, want superseded by s2 with one reason to scan again", g)
+	}
+	if g.Unresolved != (domain.SeverityCounts{}) {
+		t.Errorf("unresolved = %+v, want none: the counts belong to the newer scan", g.Unresolved)
+	}
+}
+
+func TestCurrentScanIsNotSuperseded(t *testing.T) {
+	g := strict.Evaluate(processed(domain.SeverityCounts{}, domain.SeverityCounts{}, domain.SeverityCounts{}))
+
+	if g.SupersededBy != "" {
+		t.Errorf("superseded by = %q, want empty for the current scan", g.SupersededBy)
 	}
 }
