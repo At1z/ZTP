@@ -83,7 +83,8 @@ Ostatnia aktualizacja: 2026-12-20, gałąź `PolicyAndMCP` (sesja 3 zamknięta).
 | Skan bez naruszeń też wysyła `ScanCompleted`                                                    | tylko tak findings rozwiązuje naprawione problemy                                                         |
 | Bramkę blokują `open` i `acknowledged`, nie `accepted_risk`                                     | `acknowledged` to tylko „widzę”; przepuszcza jawna akceptacja z powodem i terminem (CRITICAL: approver)   |
 | Progi bramki domyślnie 0 / 0, MEDIUM i LOW nie blokują                                          | każdy CRITICAL i HIGH trzeba naprawić albo jawnie zaakceptować; progi zmienia env bez zmiany kodu         |
-| Skan zastąpiony nowszym: werdykt według aktualnego stanu repozytorium + `superseded_by`         | findings trzyma tylko aktualny stan; osobny stan na skan to nowa tabela bez wartości dla CI               |
+| Skan zastąpiony nowszym: zawsze `FAIL` „scan again” + `superseded_by` (zmiana po przeglądzie)   | stan repo pochodzi z cudzego skanu (inny commit lub gałąź), PASS byłby dziurą; ponowienie robi nowy skan  |
+| Klucz idempotencji w `ci-gate.sh` z commita i uruchomienia pipeline'u (`GITHUB_RUN_ID`, próba)  | sam hash treści zwracał stary skan po powrocie do starego kodu; powtórka żądania dalej nie dubluje skanu  |
 | Nieznany `scanId` w bramce to `PENDING`, nie 404                                                | zdarzenie może jeszcze iść przez outbox; CI i tak ma limit czasu (`ci-gate.sh`, `GATE_TIMEOUT`)           |
 | Findings nie odpowiada → bramka 503                                                             | brak danych to nie `PASS`; szczegóły w logu, w odpowiedzi ogólny komunikat bez adresów wewnętrznych       |
 | Liczby statusów liczy findings, o blokowaniu decyduje policy                                    | reguła bramki w domenie policy (`ScanState.Unresolved`), findings nie zna pojęcia bramki                  |

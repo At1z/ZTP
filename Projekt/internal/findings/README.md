@@ -146,7 +146,7 @@ może wciąż iść przez outbox, więc dostaje `processed: false` i bez `counts
 - `counts` to **aktualny** stan znalezisk repozytorium, ze statusem efektywnym (wygasła akceptacja = `open`).
   Findings nie trzyma stanu z chwili każdego skanu.
 - `superseded: true`, gdy znaleziska odzwierciedlają nowszy skan (`latest_scan_id`): spóźniony starszy skan
-  albo skan, po którym przyszedł kolejny. Które statusy blokują bramkę, decyduje policy, nie findings.
+  albo skan, po którym przyszedł kolejny. Które statusy blokują bramkę i co z zastąpionym skanem, decyduje policy.
 - Znaleziska czytane są przed stanem repozytorium, a skan zapisuje oba w jednej transakcji, więc
   `superseded: false` gwarantuje, że `counts` pochodzą dokładnie z tego skanu (`app.Service.ScanSummary`).
 

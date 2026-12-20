@@ -19,13 +19,16 @@ tests {
     expect(res.getStatus()).to.equal(200);
   });
 
-  test("judged by the newer scan of the repository", function () {
-    expect(res.getBody().verdict).to.equal("PASS");
+  test("FAIL: the findings come from a newer scan, not this one", function () {
+    expect(res.getBody().verdict).to.equal("FAIL");
     expect(res.getBody().superseded_by).to.equal(bru.getVar("fixedScanId"));
+    expect(res.getBody().reasons[0]).to.include("scan again");
+    expect(res.getBody()).to.not.have.property("unresolved");
   });
 }
 
 docs {
-  Findings keeps only the current state of a repository, so a gate asked about an older scan answers from
-  the newer one and names it in superseded_by.
+  Findings keeps only the current state of a repository, which now comes from the newer scan, so it says
+  nothing about the code of the older one. The gate fails it and names the newer scan in superseded_by:
+  passing it would let CI through on someone else's scan.
 }

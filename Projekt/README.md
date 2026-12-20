@@ -135,7 +135,7 @@ Zarządzanie rolami (np. rola `approver` do akceptowania ryzyka CRITICAL) opisuj
 
 Kolekcja w `bruno/` przechodzi cały scenariusz od góry do dołu: konta i role, skany z powtórką i błędami,
 znaleziska ze skanu, triage z 400/409/422, rozwiązanie i ponowne otwarcie kolejnymi skanami, 401/403/404,
-bramka (PENDING, FAIL, PASS po poprawce, skan zastąpiony), narzędzia MCP z tymi samymi regułami.
+bramka (PENDING, FAIL, PASS po poprawce, skan zastąpiony = FAIL), narzędzia MCP z tymi samymi regułami.
 Aplikacja: Open Collection → folder `bruno`, środowisko `local`, Runner. Bez aplikacji:
 
 ```sh

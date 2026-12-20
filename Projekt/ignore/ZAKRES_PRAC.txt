@@ -27,7 +27,7 @@ Przypadki użycia: przyjmij wyniki skanu [ZROBIONE], potwierdź znalezisko [ZROB
 5. Polityka (policy) - "Czy tę wersję można wdrożyć?"  [ZROBIONE]
 Wydaje werdykt bramki jakości dla skanu. Bez bazy: o stan pyta Znaleziska przy każdym żądaniu.
 Model: Progi (max CRITICAL, max HIGH z konfiguracji), Stan skanu (z Znalezisk), Bramka (werdykt PASS / FAIL / PENDING, powody).
-Reguły: "w toku" (PENDING) do czasu przetworzenia skanu; nierozwiązane = otwarte + potwierdzone (acknowledged nie przepuszcza, tylko akceptacja ryzyka); wygasła akceptacja = otwarte; FAIL, gdy nierozwiązanych CRITICAL lub HIGH jest więcej niż próg (domyślnie 0), z powodem dla każdego progu; MEDIUM i LOW nie blokują; skan zastąpiony nowszym oceniany stanem po nowszym; brak odpowiedzi Znalezisk to 503, nigdy zgadnięty werdykt.
+Reguły: "w toku" (PENDING) do czasu przetworzenia skanu; nierozwiązane = otwarte + potwierdzone (acknowledged nie przepuszcza, tylko akceptacja ryzyka); wygasła akceptacja = otwarte; FAIL, gdy nierozwiązanych CRITICAL lub HIGH jest więcej niż próg (domyślnie 0), z powodem dla każdego progu; MEDIUM i LOW nie blokują; skan zastąpiony nowszym to FAIL z prośbą o nowy skan (stan repozytorium pochodzi z cudzego skanu); brak odpowiedzi Znalezisk to 503, nigdy zgadnięty werdykt.
 Przypadki użycia: sprawdź bramkę dla skanu [ZROBIONE].
 
 KOMUNIKACJA
