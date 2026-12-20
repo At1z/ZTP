@@ -1,0 +1,65 @@
+meta {
+  name: Start scan
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/scans
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: {{scanKey}}
+}
+
+auth:bearer {
+  token: {{analystToken}}
+}
+
+body:json {
+  {
+    "repository": "{{repo}}",
+    "files": [
+      {
+        "path": "main.tf",
+        "content": "resource \"aws_s3_bucket\" \"logs\" {\n  acl = \"public-read\"\n}\n"
+      },
+      {
+        "path": "network.tf",
+        "content": "resource \"aws_security_group\" \"web\" {\n  ingress {\n    cidr_blocks = [\"0.0.0.0/0\"]\n  }\n}\n"
+      }
+    ]
+  }
+}
+
+script:pre-request {
+  bru.setVar("repo", "acme/infra-" + Date.now()); // fresh repository on every run
+  bru.setVar("scanKey", "commit-" + Date.now());
+}
+
+script:post-response {
+  bru.setVar("scanId", res.getBody().id);
+}
+
+tests {
+  test("status 201", function () {
+    expect(res.getStatus()).to.equal(201);
+  });
+
+  test("one CRITICAL and one HIGH violation", function () {
+    const v = res.getBody().violations;
+    expect(v).to.have.lengthOf(2);
+    expect(v[0]).to.include({ rule_id: "S3_PUBLIC_ACL", severity: "CRITICAL", file: "main.tf", line: 1 });
+    expect(v[1]).to.include({ rule_id: "SG_OPEN_TO_WORLD", severity: "HIGH", file: "network.tf", line: 2 });
+  });
+
+  test("Location of the scan", function () {
+    expect(res.getHeader("location")).to.equal("/scans/" + res.getBody().id);
+  });
+}
+
+docs {
+  A full scan of the repository: every IaC file in the body. The scan, its violations and a ScanCompleted event are saved in one transaction; the outbox relay delivers the event to findings.
+}

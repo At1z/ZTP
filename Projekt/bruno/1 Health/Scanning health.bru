@@ -1,0 +1,17 @@
+meta {
+  name: Scanning health
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/scans/health
+  body: none
+  auth: none
+}
+
+tests {
+  test("status 200", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+}

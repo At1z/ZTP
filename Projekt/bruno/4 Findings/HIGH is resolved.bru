@@ -14,6 +14,11 @@ auth:bearer {
   token: {{analystToken}}
 }
 
+script:pre-request {
+  // The outbox relay delivers the scan to findings within about a second.
+  await new Promise((resolve) => setTimeout(resolve, 2000));
+}
+
 tests {
   test("status 200", function () {
     expect(res.getStatus()).to.equal(200);

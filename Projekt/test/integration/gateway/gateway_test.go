@@ -1,4 +1,4 @@
-// End-to-end: client -> gateway -> auth and findings modules -> PostgreSQL.
+// End-to-end: client -> gateway -> auth, scanning and findings modules -> PostgreSQL.
 package gateway_test
 
 import (
@@ -16,6 +16,7 @@ import (
 	"iacscanner/internal/platform/identity"
 	"iacscanner/test/integration/authserver"
 	"iacscanner/test/integration/findingsserver"
+	"iacscanner/test/integration/scanningserver"
 	"iacscanner/test/integration/testdb"
 )
 
@@ -98,6 +99,37 @@ func TestFindingsNeedTokenAndPermission(t *testing.T) {
 	gw.call(t, http.MethodGet, "/findings", "", bearer(admin)).expect(t, http.StatusForbidden)
 }
 
+func TestScanThroughGatewayCreatesFindings(t *testing.T) {
+	t.Parallel()
+	gw := newGateway(t)
+	gw.call(t, http.MethodPost, "/auth/register", `{"login":"carol","password":"carol-password"}`, nil).
+		expect(t, http.StatusCreated)
+	token := gw.login(t, "carol", "carol-password") // analyst: scans:create, findings:read
+
+	header := bearer(token)
+	header.Set("Idempotency-Key", "commit-1")
+	body := `{"repository":"acme/infra","files":[{"path":"main.tf",` +
+		`"content":"resource \"aws_db_instance\" \"main\" {\n  publicly_accessible = true\n}\n"}]}`
+	gw.call(t, http.MethodPost, "/scans", body, header).expect(t, http.StatusCreated)
+	gw.call(t, http.MethodPost, "/scans", body, header).expect(t, http.StatusCreated) // retry: no second scan
+	if n := gw.scanning.DeliverPending(t); n != 1 {
+		t.Fatalf("relay delivered %d events, want 1", n)
+	}
+
+	resp := gw.call(t, http.MethodGet, "/findings?repository=acme/infra", "", bearer(token))
+	resp.expect(t, http.StatusOK)
+	var found []struct {
+		RuleID string `json:"rule_id"`
+		Status string `json:"status"`
+	}
+	if err := json.Unmarshal(resp.body, &found); err != nil {
+		t.Fatal(err)
+	}
+	if len(found) != 1 || found[0].RuleID != "RDS_PUBLICLY_ACCESSIBLE" || found[0].Status != "open" {
+		t.Errorf("findings = %+v, want one open RDS_PUBLICLY_ACCESSIBLE", found)
+	}
+}
+
 func TestInternalEventsAreNotReachableThroughGateway(t *testing.T) {
 	t.Parallel()
 	gw := newGateway(t)
@@ -111,21 +143,24 @@ func TestInternalEventsAreNotReachableThroughGateway(t *testing.T) {
 type testGateway struct {
 	url         string
 	findingsURL string // direct access, as scanning has inside the Docker network
+	scanning    *scanningserver.Server
 }
 
-// newGateway starts the real auth and findings modules and the gateway in front of them.
+// newGateway starts the real auth, scanning and findings modules and the gateway in front of them.
 func newGateway(t *testing.T) *testGateway {
 	t.Helper()
 	auth := authserver.Start(t)
 	findings := findingsserver.Start(t)
+	scanning := scanningserver.Start(t, findings.URL)
 	router, err := gateway.NewRouter(
-		gateway.Routes{AuthURL: auth.URL, FindingsURL: findings.URL}, authserver.Verifier(t))
+		gateway.Routes{AuthURL: auth.URL, FindingsURL: findings.URL, ScanningURL: scanning.URL},
+		authserver.Verifier(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv := httptest.NewServer(router)
 	t.Cleanup(srv.Close)
-	return &testGateway{url: srv.URL, findingsURL: findings.URL}
+	return &testGateway{url: srv.URL, findingsURL: findings.URL, scanning: scanning}
 }
 
 // deliverScan sends a ScanCompleted event straight to findings, as the scanning module will.

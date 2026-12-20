@@ -12,7 +12,7 @@ Rozszerzalność (OCP): nowy format IaC, np. Kubernetes YAML, to nowa implementa
 |---|---|---|
 | `gateway` ✅ | Jedyne wejście REST: reverse proxy (`httputil.ReverseProxy`), weryfikacja JWT, tożsamość przekazywana modułom w nagłówkach `X-User-*` | Prosta (infrastruktura) |
 | `auth` ✅ | Rejestracja i logowanie (JWT), RBAC: role → uprawnienia, API do zarządzania rolami i uprawnieniami (`iam:manage`) | Uproszczona: warstwy domain / app / adaptery |
-| `scanning` | Przyjmuje skan, parsuje, uruchamia reguły, publikuje `ScanCompleted` | Średnia |
+| `scanning` ✅ | Przyjmuje skan, parsuje, uruchamia reguły, publikuje `ScanCompleted` przez outbox | Średnia: potok parser → reguły, porty i adaptery |
 | `findings` (**rdzeń**) ✅ | Cykl życia znaleziska, deduplikacja, triage, serwer MCP | Pełna domena |
 | `policy` | Bramka jakości, werdykt PASS/FAIL/PENDING. **Bezstanowa**: polityka w konfiguracji, bez bazy | Prosta |
 
@@ -37,13 +37,13 @@ docs/STATUS.md              # stan prac, wczytywany przez CLAUDE.md
 ```
 plik .tf -> Parser -> []Resource -> Rule.Check(resource) -> []Violation -> Finding
 ```
-- `Resource{Address, Type, File, Attributes}`: wspólny model niezależny od formatu.
-- `Parser` (port): `Supports`, `Parse`. Terraform przez `hashicorp/hcl/v2`.
-- `Rule` (interfejs): `ID`, `Severity`, `Check`. Start od 4-5 reguł Terraform:
-  - `aws_s3_bucket` z `acl = "public-read"`,
-  - `aws_security_group` z `cidr_blocks = ["0.0.0.0/0"]`,
-  - `aws_db_instance` z `publicly_accessible = true`,
-  - `aws_ebs_volume` bez `encrypted = true`.
+- `Resource{Type, Name, File, Line, Body}` (`Address()` = `typ.nazwa`), `Body{Attributes, Blocks}`: wspólny model niezależny od formatu. `Value` jest znana (string, bool, liczba, lista, obiekt) albo `Unknown` (zmienna, odwołanie, funkcja).
+- `Parser` (port w `app`): `Supports`, `Parse`. Adapter `internal/scanning/terraform` na `hashicorp/hcl/v2`, bez kontekstu ewaluacji; `null` = atrybut nieustawiony.
+- `Rule` (interfejs): `ID`, `Severity`, `Check`. Reguła nigdy nie zgłasza wartości `Unknown`. 4 reguły (`internal/scanning/domain/rules.go`):
+  - `S3_PUBLIC_ACL` (CRITICAL): `acl = "public-read"` / `"public-read-write"` w `aws_s3_bucket` lub `aws_s3_bucket_acl`,
+  - `SG_OPEN_TO_WORLD` (HIGH): `0.0.0.0/0` / `::/0` w `ingress` `aws_security_group`, w `aws_security_group_rule` (`type = "ingress"`) i `aws_vpc_security_group_ingress_rule`,
+  - `RDS_PUBLICLY_ACCESSIBLE` (HIGH): `publicly_accessible = true` w `aws_db_instance` / `aws_rds_cluster_instance`,
+  - `EBS_UNENCRYPTED` (MEDIUM): `aws_ebs_volume` bez `encrypted = true`.
 - Każda reguła ma test pozytywny i negatywny (wymaganie 3.0).
 - `fingerprint = sha256(ruleID, file, resource.Address)`, liczony w `findings` (deduplikacja to jego odpowiedzialność), unikalny w ramach repozytorium. Zmiana nazwy pliku daje nowe znalezisko (świadome uproszczenie).
 - **Założenie: skan zawsze obejmuje całe repozytorium.** Na tym opiera się automatyczne `resolved`.
@@ -157,11 +157,13 @@ Jakość i automatyzacja: `make` (start, testy, lint), golangci-lint (gofumpt, g
 - [ ] Szablony ADR i sprawozdania.
 - [x] `findings`: domena (tabela przejść, reconcile), REST, przyjęcie zdarzeń, testy unit i integracyjne, test 50 PATCH.
 - [x] Testy architektoniczne (`depguard`).
-- [ ] `scanning`, potem `policy`.
-- [ ] MCP, outbox, idempotentność skanów.
+- [x] `scanning` (parser, reguły, REST, outbox, testy). Dalej `policy`.
+- [x] Outbox, idempotentność skanów.
+- [ ] MCP.
 - [ ] Sprawozdanie (do 5 stron + diagramy).
 
 ## Dziennik prac
+- **2026-12-20** (gałąź `Scan-Module`): moduł `scanning` (sesja 2 planu): model zasobu z wartościami znanymi i nieznanymi, parser Terraform (HCL), 4 reguły (także osobne zasoby providera v4+), `POST /scans` z `Idempotency-Key` (powtórka = pierwszy skan, inna treść = 409), `GET /scans/{id}`, transakcyjny outbox i relay (co najmniej raz, ponowienia, odrzucenie przy 400, `SKIP LOCKED`). Gateway wystawia `/scans`. Testy: unit dla każdej reguły (+/−), parsera, skanu, idempotentności i relaya; integracyjne dla każdego przypadku użycia, awarii findings i dwóch relayów; end-to-end przez gateway. Testy integracyjne znalazły błąd: `next_attempt_at` z zegara bazy zamiast serwisu. Bruno: folder Scans, findings zasilane prawdziwymi skanami.
 - **2026-12-16** (gałąź `findings`): moduł `findings` (sesja 1 planu): agregat `Finding` z regułami przejść, akceptacją ryzyka, wygasaniem i wersją, `Reconcile` w domenie, `POST /internal/events` (idempotentne przez `processed_events`, odporne na spóźnione skany przez `repo_scan_state`), `GET /findings`, `GET /findings/{id}`, `PATCH /findings/{id}/status` z `If-Match`. Gateway wystawia `/findings`, `/internal` nie. Testy: unit dla każdej reguły (+/-), integracyjne dla każdego przypadku użycia, end-to-end przez gateway, pytanie badawcze (1 × 200, 49 × 409). `depguard` jako testy architektoniczne, zadanie `build` w CI.
 - **2026-12-15** (gałąź `Gateway-Auth`): szkielet, `auth` (rejestracja, logowanie, RBAC, API ról), `gateway` (JWT), wspólne pakiety `platform`, testy unit i integracyjne (z end-to-end), golangci-lint + Prettier + pre-commit, Makefile, GitHub Actions, `CLAUDE.md` + `docs/STATUS.md`. Zmiany względem pierwotnego planu: rejestracja i zarządzanie rolami zamiast samego seeda, pełny RBAC zamiast roli w tabeli `users`, JWT weryfikuje tylko gateway, MCP idzie przez gateway.
 

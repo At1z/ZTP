@@ -43,6 +43,18 @@ services:
       postgres:
         condition: service_healthy
 
+  scanning:
+    build:
+      context: .
+      args:
+        SERVICE: scanning
+    environment:
+      DATABASE_URL: postgres://iacscanner:iacscanner@postgres:5432/iacscanner?sslmode=disable
+      FINDINGS_URL: http://findings:8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   # The only service with a published port: every request enters through the gateway.
   gateway:
     build:
@@ -52,12 +64,14 @@ services:
     environment:
       AUTH_URL: http://auth:8080
       FINDINGS_URL: http://findings:8080
+      SCANNING_URL: http://scanning:8080
       JWT_SECRET: *jwt-secret
     ports:
       - "8080:8080"
     depends_on:
       - auth
       - findings
+      - scanning
 
 volumes:
   pgdata:

@@ -1,0 +1,41 @@
+meta {
+  name: Same key other files - 409
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/scans
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: {{scanKey}}
+}
+
+auth:bearer {
+  token: {{analystToken}}
+}
+
+body:json {
+  {
+    "repository": "{{repo}}",
+    "files": [
+      {
+        "path": "main.tf",
+        "content": ""
+      }
+    ]
+  }
+}
+
+tests {
+  test("status 409", function () {
+    expect(res.getStatus()).to.equal(409);
+  });
+}
+
+docs {
+  The key was already used for another request: probably a client bug, so it is refused.
+}

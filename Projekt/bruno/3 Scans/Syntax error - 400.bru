@@ -1,0 +1,41 @@
+meta {
+  name: Syntax error - 400
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/scans
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: {{scanKey}}-broken
+}
+
+auth:bearer {
+  token: {{analystToken}}
+}
+
+body:json {
+  {
+    "repository": "{{repo}}",
+    "files": [
+      {
+        "path": "main.tf",
+        "content": "resource \"aws_s3_bucket\" \"logs\" {"
+      }
+    ]
+  }
+}
+
+tests {
+  test("status 400", function () {
+    expect(res.getStatus()).to.equal(400);
+  });
+
+  test("names the file", function () {
+    expect(res.getBody().error).to.contain("main.tf");
+  });
+}

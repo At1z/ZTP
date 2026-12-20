@@ -1,0 +1,45 @@
+meta {
+  name: Scan without HIGH
+  type: http
+  seq: 16
+}
+
+post {
+  url: {{baseUrl}}/scans
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: {{scanKey}}-fixed
+}
+
+auth:bearer {
+  token: {{analystToken}}
+}
+
+body:json {
+  {
+    "repository": "{{repo}}",
+    "files": [
+      {
+        "path": "main.tf",
+        "content": "resource \"aws_s3_bucket\" \"logs\" {\n  acl = \"public-read\"\n}\n"
+      },
+      {
+        "path": "network.tf",
+        "content": "resource \"aws_security_group\" \"web\" {\n  ingress {\n    cidr_blocks = [\"10.0.0.0/8\"]\n  }\n}\n"
+      }
+    ]
+  }
+}
+
+tests {
+  test("status 201", function () {
+    expect(res.getStatus()).to.equal(201);
+  });
+}
+
+docs {
+  The security group was fixed: the next full scan no longer reports it.
+}

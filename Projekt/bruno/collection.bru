@@ -4,9 +4,9 @@ docs {
   Run the whole collection (Runner) top to bottom, or request by request.
 
   1. `make up` (gateway on localhost:8080)
-  2. `make findings-port` in another terminal: forwards localhost:8081 to the findings module,
-     only needed for "Deliver scan" requests (`/internal/events` is not exposed by the gateway on purpose)
-  3. Select the `local` environment.
+  2. Select the `local` environment.
+
+  Scans reach findings through the outbox relay, so requests that read findings after a scan wait 2 s.
 
   Requests save tokens, ids and versions in runtime variables for the following ones.
 }

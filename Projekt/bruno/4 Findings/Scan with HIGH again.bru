@@ -1,0 +1,45 @@
+meta {
+  name: Scan with HIGH again
+  type: http
+  seq: 18
+}
+
+post {
+  url: {{baseUrl}}/scans
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: {{scanKey}}-regressed
+}
+
+auth:bearer {
+  token: {{analystToken}}
+}
+
+body:json {
+  {
+    "repository": "{{repo}}",
+    "files": [
+      {
+        "path": "main.tf",
+        "content": "resource \"aws_s3_bucket\" \"logs\" {\n  acl = \"public-read\"\n}\n"
+      },
+      {
+        "path": "network.tf",
+        "content": "resource \"aws_security_group\" \"web\" {\n  ingress {\n    cidr_blocks = [\"0.0.0.0/0\"]\n  }\n}\n"
+      }
+    ]
+  }
+}
+
+tests {
+  test("status 201", function () {
+    expect(res.getStatus()).to.equal(201);
+  });
+}
+
+docs {
+  The security group is open again.
+}

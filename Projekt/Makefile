@@ -1,10 +1,10 @@
 # Run `make` to list targets.
 .DEFAULT_GOAL := help
 
-SERVICES := auth findings gateway
+SERVICES := auth findings gateway scanning
 GO_TEST  := go test -race -count=1
 
-.PHONY: help up down logs findings-port build test test-unit test-integration lint fmt tidy
+.PHONY: help up down logs build test test-unit test-integration lint fmt tidy
 
 help: ## List targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z-]+:.*## / {printf "  \033[36m%-17s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -18,10 +18,6 @@ down: ## Stop the system (keeps the database volume)
 
 logs: ## Follow logs of all services
 	docker compose logs --follow
-
-findings-port: ## Debug only: forward localhost:8081 to findings (for /internal/events), Ctrl+C stops
-	docker run --rm --name findings-port -p 127.0.0.1:8081:8080 --network projekt_default \
-		alpine/socat:1.8.0.3 tcp-listen:8080,fork,reuseaddr tcp-connect:findings:8080
 
 build: ## Build service binaries into bin/
 	@for s in $(SERVICES); do go build -o bin/$$s ./cmd/$$s || exit 1; done

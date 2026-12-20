@@ -1,27 +1,27 @@
 DEKLAROWANA OCENA: 4.0
 
-Stan: [x] zrobione, [~] częściowo, [ ] do zrobienia. Ostatnia aktualizacja: 2026-12-16.
+Stan: [x] zrobione, [~] częściowo, [ ] do zrobienia. Ostatnia aktualizacja: 2026-12-20.
 
 3.0
 [x] Moduł z bazą i REST API: Znaleziska (Postgres, REST). (internal/findings, schemat findings)
 [x] Reguły w modelu domenowym: przejścia stanów, akceptacja ryzyka, deduplikacja pilnowane w obiekcie Znalezisko. (Finding + Reconcile w internal/findings/domain)
-[x] Testy jednostkowe: każda reguła ma test pozytywny i negatywny. (auth, gateway, findings; scanning i policy dojdą z modułami)
+[x] Testy jednostkowe: każda reguła ma test pozytywny i negatywny. (auth, gateway, findings, scanning: każda reguła skanera + i −; policy dojdzie z modułem)
 
 3.5
-[ ] Dwa moduły przez REST: Skanowanie wysyła wyniki do Znalezisk, Polityka odpytuje Znaleziska.
+[~] Dwa moduły przez REST: Skanowanie wysyła wyniki do Znalezisk, Polityka odpytuje Znaleziska. (scanning → findings przez outbox i POST /internal/events gotowe; policy w sesji 3)
 [ ] Kontrakt modułu: każdy moduł ma opisane API (OpenAPI).
 [x] Rodzaje błędów: 400 złe dane, 422 naruszona reguła, 409 konflikt stanu. platform/apperr + httpjson; w findings wszystkie trzy przy triage (test TestTriageErrorKinds).
-[~] Testy integracyjne: każdy przypadek użycia testowany przez API na prawdziwym Postgresie (testcontainers). Auth, gateway i findings gotowe (w tym end-to-end przez gateway).
-[~] Architektura dobrana do modułu: porty i adaptery w Znaleziskach, prosty potok w Skanowaniu, Polityka bez bazy. Auth: warstwy z portem Store. Findings: porty i adaptery (domena, app z portem Store, adaptery postgres i httpapi).
+[~] Testy integracyjne: każdy przypadek użycia testowany przez API na prawdziwym Postgresie (testcontainers). Auth, gateway, findings i scanning gotowe (w tym end-to-end przez gateway: skan → znaleziska).
+[~] Architektura dobrana do modułu: porty i adaptery w Znaleziskach, prosty potok w Skanowaniu, Polityka bez bazy. Scanning: potok parser → reguły → skan, porty Parser / Store / Publisher, adaptery terraform, postgres, httpapi, findingsclient. Auth: warstwy z portem Store. Findings: porty i adaptery (domena, app z portem Store, adaptery postgres i httpapi).
 [x] Ciągłość pracy z AI: plik CLAUDE.md i plik stanu pracy w repozytorium, wczytywane na początku każdej sesji. (Projekt/CLAUDE.md + Projekt/docs/STATUS.md)
 
 4.0
-[ ] Trzy moduły: Skanowanie, Znaleziska, Polityka (oraz Autoryzacja i Brama).
+[~] Trzy moduły: Skanowanie, Znaleziska, Polityka (oraz Autoryzacja i Brama). (Skanowanie i Znaleziska gotowe)
 [ ] Dwa protokoły, w tym MCP: REST oraz serwer MCP w Znaleziskach dla agenta AI.
 [~] Złożona architektura: porty i adaptery w Znaleziskach, domena niezależna od bazy i frameworka. (gotowe; drugi adapter wejściowy MCP w sesji 3)
 [x] Ochrona przed równoległymi zmianami: wersja znaleziska (optimistic locking), test z 50 równoległymi żądaniami. (wynik: 1 x 200, 49 x 409)
-[ ] Zdarzenia nie giną: outbox w Skanowaniu zapisywany w tej samej transakcji co wynik skanu.
-[~] Powtórzone żądanie nie wykona się drugi raz: klucz idempotentności przy zleceniu skanu, pomijanie już przetworzonych zdarzeń w Znaleziskach. (findings: processed_events + test równoległych powtórek; scanning: sesja 2)
+[x] Zdarzenia nie giną: outbox w Skanowaniu zapisywany w tej samej transakcji co wynik skanu. (test TestEventWaitsWhileFindingsIsDownAndArrivesLater, TestTwoRelaysNeverSendTheSameEvent)
+[x] Powtórzone żądanie nie wykona się drugi raz: klucz idempotentności przy zleceniu skanu, pomijanie już przetworzonych zdarzeń w Znaleziskach. (findings: processed_events; scanning: idempotency_keys, test TestConcurrentRetriesStartOneScan)
 [ ] Dwa ADR: outbox zamiast bezpośredniego REST, optimistic zamiast pessimistic locking.
 [x] Testy architektoniczne: automatyczne sprawdzanie, że domena nie importuje bazy ani frameworka i moduły nie sięgają do siebie nawzajem. (depguard w .golangci.yml)
 

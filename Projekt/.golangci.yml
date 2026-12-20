@@ -110,6 +110,17 @@ linters:
               desc: modules talk over REST, not imports
             - pkg: iacscanner/internal/gateway
               desc: modules talk over REST, not imports
+        scanning-is-isolated:
+          files: ["**/internal/scanning/**"]
+          deny:
+            - pkg: iacscanner/internal/auth
+              desc: modules talk over REST, not imports
+            - pkg: iacscanner/internal/findings
+              desc: modules talk over REST, not imports
+            - pkg: iacscanner/internal/policy
+              desc: modules talk over REST, not imports
+            - pkg: iacscanner/internal/gateway
+              desc: modules talk over REST, not imports
     misspell:
       locale: US
     nolintlint:
