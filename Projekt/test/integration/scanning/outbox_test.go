@@ -77,7 +77,7 @@ func TestScanEventCreatesFindings(t *testing.T) {
 	a := newAPI(t, findings.URL)
 
 	a.startScan(t, &ciBot, newKey(), request(file{Path: "main.tf", Content: insecureTerraform})).
-		expect(t, http.StatusCreated)
+		Expect(t, http.StatusCreated)
 	if n := a.DeliverPending(t); n != 1 {
 		t.Fatalf("relay tried %d events, want 1", n)
 	}
@@ -105,11 +105,11 @@ func TestFixedProblemIsResolvedByNextScan(t *testing.T) {
 	a := newAPI(t, findings.URL)
 
 	a.startScan(t, &ciBot, newKey(), request(file{Path: "main.tf", Content: insecureTerraform})).
-		expect(t, http.StatusCreated)
+		Expect(t, http.StatusCreated)
 	a.DeliverPending(t)
 	a.Clock.Advance(time.Minute) // the next scan is newer
 	a.startScan(t, &ciBot, newKey(), request(file{Path: "main.tf", Content: secureTerraform})).
-		expect(t, http.StatusCreated)
+		Expect(t, http.StatusCreated)
 	a.DeliverPending(t)
 
 	for _, f := range findingsOf(t, findings.URL) {
@@ -126,7 +126,7 @@ func TestEventWaitsWhileFindingsIsDownAndArrivesLater(t *testing.T) {
 	a := newAPI(t, linkURL)
 
 	a.startScan(t, &ciBot, newKey(), request(file{Path: "main.tf", Content: insecureTerraform})).
-		expect(t, http.StatusCreated)
+		Expect(t, http.StatusCreated)
 	a.DeliverPending(t)
 
 	if rows := a.outbox(t); len(rows) != 1 || rows[0].delivered || rows[0].attempts != 1 {
@@ -156,7 +156,7 @@ func TestEventRejectedByFindingsIsNotRetried(t *testing.T) {
 	t.Cleanup(rejecting.Close)
 	a := newAPI(t, rejecting.URL)
 
-	a.startScan(t, &ciBot, newKey(), request(file{Path: "main.tf"})).expect(t, http.StatusCreated)
+	a.startScan(t, &ciBot, newKey(), request(file{Path: "main.tf"})).Expect(t, http.StatusCreated)
 	a.DeliverPending(t)
 	a.Clock.Advance(time.Hour)
 
@@ -187,7 +187,7 @@ func TestTwoRelaysNeverSendTheSameEvent(t *testing.T) {
 	a := newAPI(t, unreachable(t))
 	const scans = 10
 	for range scans {
-		a.startScan(t, &ciBot, newKey(), request(file{Path: "main.tf"})).expect(t, http.StatusCreated)
+		a.startScan(t, &ciBot, newKey(), request(file{Path: "main.tf"})).Expect(t, http.StatusCreated)
 	}
 	pub := &countingPublisher{count: map[string]int{}}
 

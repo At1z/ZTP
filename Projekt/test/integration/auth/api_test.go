@@ -3,9 +3,7 @@ package auth_test
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"sync"
@@ -15,6 +13,7 @@ import (
 	"iacscanner/internal/auth/domain"
 	"iacscanner/internal/platform/identity"
 	"iacscanner/internal/platform/token"
+	"iacscanner/test/integration/apitest"
 	"iacscanner/test/integration/authserver"
 	"iacscanner/test/integration/testdb"
 )
@@ -33,12 +32,12 @@ func TestRegisteredUserLogsInWithDefaultRolePermissions(t *testing.T) {
 	api := newAPI(t)
 
 	resp := api.call(t, http.MethodPost, "/auth/register", credentials("alice", "alice-password"), nil)
-	resp.expect(t, http.StatusCreated)
+	resp.Expect(t, http.StatusCreated)
 	var user struct {
 		ID    int64  `json:"id"`
 		Login string `json:"login"`
 	}
-	resp.decode(t, &user)
+	resp.Decode(t, &user)
 
 	caller := api.login(t, "alice", "alice-password")
 
@@ -55,12 +54,12 @@ func TestLoginReturnsBearerTokenValidForTenMinutes(t *testing.T) {
 	api := newAPI(t)
 
 	resp := api.call(t, http.MethodPost, "/auth/login", credentials(adminLogin, adminPassword), nil)
-	resp.expect(t, http.StatusOK)
+	resp.Expect(t, http.StatusOK)
 	var body struct {
 		TokenType string `json:"token_type"`
 		ExpiresIn int    `json:"expires_in"`
 	}
-	resp.decode(t, &body)
+	resp.Decode(t, &body)
 
 	if body.TokenType != "Bearer" || body.ExpiresIn != 600 {
 		t.Errorf("token_type = %q, expires_in = %d; want Bearer, 600", body.TokenType, body.ExpiresIn)
@@ -78,7 +77,7 @@ func TestRegisterRejectsInvalidInput(t *testing.T) {
 		"malformed JSON":     rawBody(`{"login":`),
 	} {
 		t.Run(name, func(t *testing.T) {
-			api.call(t, http.MethodPost, "/auth/register", body, nil).expect(t, http.StatusBadRequest)
+			api.call(t, http.MethodPost, "/auth/register", body, nil).Expect(t, http.StatusBadRequest)
 		})
 	}
 }
@@ -89,7 +88,7 @@ func TestRegisterRejectsTakenLogin(t *testing.T) {
 	api.register(t, "alice")
 
 	api.call(t, http.MethodPost, "/auth/register", credentials("alice", "other-password"), nil).
-		expect(t, http.StatusConflict)
+		Expect(t, http.StatusConflict)
 }
 
 func TestLoginRejectsWrongCredentialsWithTheSameMessage(t *testing.T) {
@@ -100,10 +99,10 @@ func TestLoginRejectsWrongCredentialsWithTheSameMessage(t *testing.T) {
 	wrongPassword := api.call(t, http.MethodPost, "/auth/login", credentials("alice", "wrong-password"), nil)
 	unknownLogin := api.call(t, http.MethodPost, "/auth/login", credentials("nobody", "alice-password"), nil)
 
-	wrongPassword.expect(t, http.StatusUnauthorized)
-	unknownLogin.expect(t, http.StatusUnauthorized)
-	if !bytes.Equal(wrongPassword.body, unknownLogin.body) {
-		t.Errorf("messages differ: %s vs %s; they must not reveal which logins exist", wrongPassword.body, unknownLogin.body)
+	wrongPassword.Expect(t, http.StatusUnauthorized)
+	unknownLogin.Expect(t, http.StatusUnauthorized)
+	if !bytes.Equal(wrongPassword.Body, unknownLogin.Body) {
+		t.Errorf("messages differ: %s vs %s; they must not reveal which logins exist", wrongPassword.Body, unknownLogin.Body)
 	}
 }
 
@@ -116,9 +115,9 @@ func TestManagementRequiresIAMPermission(t *testing.T) {
 	analyst := api.login(t, "alice", "alice-password")
 	admin := api.login(t, adminLogin, adminPassword)
 
-	api.call(t, http.MethodGet, "/auth/roles", nil, nil).expect(t, http.StatusUnauthorized)
-	api.call(t, http.MethodGet, "/auth/roles", nil, &analyst).expect(t, http.StatusForbidden)
-	api.call(t, http.MethodGet, "/auth/roles", nil, &admin).expect(t, http.StatusOK)
+	api.call(t, http.MethodGet, "/auth/roles", nil, nil).Expect(t, http.StatusUnauthorized)
+	api.call(t, http.MethodGet, "/auth/roles", nil, &analyst).Expect(t, http.StatusForbidden)
+	api.call(t, http.MethodGet, "/auth/roles", nil, &admin).Expect(t, http.StatusOK)
 }
 
 // --- managing roles and permissions ---
@@ -129,11 +128,11 @@ func TestAdministratorGrantsNewPermissionThroughNewRole(t *testing.T) {
 	aliceID := api.register(t, "alice")
 	admin := api.login(t, adminLogin, adminPassword)
 
-	api.call(t, http.MethodPost, "/auth/permissions", map[string]string{"name": "reports:read"}, &admin).expect(t, http.StatusCreated)
-	api.call(t, http.MethodPost, "/auth/roles", map[string]string{"name": "auditor"}, &admin).expect(t, http.StatusCreated)
+	api.call(t, http.MethodPost, "/auth/permissions", map[string]string{"name": "reports:read"}, &admin).Expect(t, http.StatusCreated)
+	api.call(t, http.MethodPost, "/auth/roles", map[string]string{"name": "auditor"}, &admin).Expect(t, http.StatusCreated)
 	for range 2 { // assignments are idempotent
-		api.call(t, http.MethodPut, "/auth/roles/auditor/permissions/reports:read", nil, &admin).expect(t, http.StatusNoContent)
-		api.call(t, http.MethodPut, userRolePath("auditor", aliceID), nil, &admin).expect(t, http.StatusNoContent)
+		api.call(t, http.MethodPut, "/auth/roles/auditor/permissions/reports:read", nil, &admin).Expect(t, http.StatusNoContent)
+		api.call(t, http.MethodPut, userRolePath("auditor", aliceID), nil, &admin).Expect(t, http.StatusNoContent)
 	}
 
 	if alice := api.login(t, "alice", "alice-password"); !alice.Has("reports:read") {
@@ -149,9 +148,9 @@ func TestRevokedRoleNoLongerGrantsPermissions(t *testing.T) {
 	api := newAPI(t)
 	aliceID := api.register(t, "alice")
 	admin := api.login(t, adminLogin, adminPassword)
-	api.call(t, http.MethodPut, userRolePath("approver", aliceID), nil, &admin).expect(t, http.StatusNoContent)
+	api.call(t, http.MethodPut, userRolePath("approver", aliceID), nil, &admin).Expect(t, http.StatusNoContent)
 
-	api.call(t, http.MethodDelete, userRolePath("approver", aliceID), nil, &admin).expect(t, http.StatusNoContent)
+	api.call(t, http.MethodDelete, userRolePath("approver", aliceID), nil, &admin).Expect(t, http.StatusNoContent)
 
 	if alice := api.login(t, "alice", "alice-password"); alice.Has("findings:accept-critical") {
 		t.Errorf("alice permissions = %v, want no findings:accept-critical", alice.Permissions)
@@ -163,9 +162,9 @@ func TestDeletedRoleIsRemovedFromUsers(t *testing.T) {
 	api := newAPI(t)
 	aliceID := api.register(t, "alice")
 	admin := api.login(t, adminLogin, adminPassword)
-	api.call(t, http.MethodPut, userRolePath("approver", aliceID), nil, &admin).expect(t, http.StatusNoContent)
+	api.call(t, http.MethodPut, userRolePath("approver", aliceID), nil, &admin).Expect(t, http.StatusNoContent)
 
-	api.call(t, http.MethodDelete, "/auth/roles/approver", nil, &admin).expect(t, http.StatusNoContent)
+	api.call(t, http.MethodDelete, "/auth/roles/approver", nil, &admin).Expect(t, http.StatusNoContent)
 
 	if alice := api.login(t, "alice", "alice-password"); alice.Has("findings:accept-critical") {
 		t.Errorf("alice permissions = %v, want no findings:accept-critical", alice.Permissions)
@@ -180,7 +179,7 @@ func TestDeletedPermissionIsRemovedFromRoles(t *testing.T) {
 	api := newAPI(t)
 	admin := api.login(t, adminLogin, adminPassword)
 
-	api.call(t, http.MethodDelete, "/auth/permissions/findings:accept-critical", nil, &admin).expect(t, http.StatusNoContent)
+	api.call(t, http.MethodDelete, "/auth/permissions/findings:accept-critical", nil, &admin).Expect(t, http.StatusNoContent)
 
 	if perms := api.roles(t, admin)["approver"]; contains(perms, "findings:accept-critical") {
 		t.Errorf("approver permissions = %v, want no findings:accept-critical", perms)
@@ -216,7 +215,7 @@ func TestManagementRejectsBadRequests(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			api.call(t, tc.method, tc.path, tc.body, &admin).expect(t, tc.want)
+			api.call(t, tc.method, tc.path, tc.body, &admin).Expect(t, tc.want)
 		})
 	}
 }
@@ -235,7 +234,7 @@ func TestLastAdministratorCannotLoseIAMPermission(t *testing.T) {
 		"delete iam:manage permission": "/auth/permissions/" + domain.PermissionManageIAM,
 	} {
 		t.Run(name, func(t *testing.T) {
-			api.call(t, http.MethodDelete, path, nil, &admin).expect(t, http.StatusUnprocessableEntity)
+			api.call(t, http.MethodDelete, path, nil, &admin).Expect(t, http.StatusUnprocessableEntity)
 		})
 	}
 
@@ -249,9 +248,9 @@ func TestAdministratorCanStepDownWhenAnotherRemains(t *testing.T) {
 	api := newAPI(t)
 	bobID := api.register(t, "bob")
 	admin := api.login(t, adminLogin, adminPassword)
-	api.call(t, http.MethodPut, userRolePath(domain.RoleAdmin, bobID), nil, &admin).expect(t, http.StatusNoContent)
+	api.call(t, http.MethodPut, userRolePath(domain.RoleAdmin, bobID), nil, &admin).Expect(t, http.StatusNoContent)
 
-	api.call(t, http.MethodDelete, userRolePath(domain.RoleAdmin, admin.UserID), nil, &admin).expect(t, http.StatusNoContent)
+	api.call(t, http.MethodDelete, userRolePath(domain.RoleAdmin, admin.UserID), nil, &admin).Expect(t, http.StatusNoContent)
 }
 
 func TestConcurrentRemovalsKeepOneAdministrator(t *testing.T) {
@@ -259,13 +258,13 @@ func TestConcurrentRemovalsKeepOneAdministrator(t *testing.T) {
 	api := newAPI(t)
 	bobID := api.register(t, "bob")
 	admin := api.login(t, adminLogin, adminPassword)
-	api.call(t, http.MethodPut, userRolePath(domain.RoleAdmin, bobID), nil, &admin).expect(t, http.StatusNoContent)
+	api.call(t, http.MethodPut, userRolePath(domain.RoleAdmin, bobID), nil, &admin).Expect(t, http.StatusNoContent)
 
 	statuses := make([]int, 2)
 	var wg sync.WaitGroup
 	for i, userID := range []int64{admin.UserID, bobID} {
 		wg.Go(func() {
-			statuses[i] = api.call(t, http.MethodDelete, userRolePath(domain.RoleAdmin, userID), nil, &admin).status
+			statuses[i] = api.call(t, http.MethodDelete, userRolePath(domain.RoleAdmin, userID), nil, &admin).Status
 		})
 	}
 	wg.Wait()
@@ -284,7 +283,7 @@ func TestEnsureAdministratorRunsOnlyOnce(t *testing.T) {
 	}
 
 	api.call(t, http.MethodPost, "/auth/login", credentials("second-admin", "second-password"), nil).
-		expect(t, http.StatusUnauthorized)
+		Expect(t, http.StatusUnauthorized)
 }
 
 // --- helpers ---
@@ -302,69 +301,26 @@ func newAPI(t *testing.T) *api {
 	return &api{url: srv.URL, svc: srv.Service, verifier: authserver.Verifier(t)}
 }
 
-// rawBody is sent as is, e.g. to test malformed JSON.
-type rawBody string
-
-type response struct {
-	status int
-	body   []byte
-}
-
-func (r response) expect(t *testing.T, status int) {
-	t.Helper()
-	if r.status != status {
-		t.Fatalf("status = %d, want %d; body: %s", r.status, status, r.body)
-	}
-}
-
-func (r response) decode(t *testing.T, v any) {
-	t.Helper()
-	if err := json.Unmarshal(r.body, v); err != nil {
-		t.Fatalf("decode %s: %v", r.body, err)
-	}
-}
+type (
+	rawBody  = apitest.RawBody
+	response = apitest.Response
+)
 
 // call sends a request; a non-nil caller is passed in identity headers, as the gateway does.
 func (a *api) call(t *testing.T, method, path string, body any, caller *identity.Identity) response {
 	t.Helper()
-	var reader io.Reader
-	if raw, ok := body.(rawBody); ok {
-		reader = bytes.NewReader([]byte(raw))
-	} else if body != nil {
-		b, err := json.Marshal(body)
-		if err != nil {
-			t.Fatal(err)
-		}
-		reader = bytes.NewReader(b)
-	}
-	req, err := http.NewRequest(method, a.url+path, reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if caller != nil {
-		caller.WriteHeaders(req.Header)
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	b, err := io.ReadAll(resp.Body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return response{status: resp.StatusCode, body: b}
+	return apitest.Call(t, a.url, method, path, body, caller, nil)
 }
 
 // register creates a user with password "<login>-password" and returns their id.
 func (a *api) register(t *testing.T, login string) int64 {
 	t.Helper()
 	resp := a.call(t, http.MethodPost, "/auth/register", credentials(login, login+"-password"), nil)
-	resp.expect(t, http.StatusCreated)
+	resp.Expect(t, http.StatusCreated)
 	var user struct {
 		ID int64 `json:"id"`
 	}
-	resp.decode(t, &user)
+	resp.Decode(t, &user)
 	return user.ID
 }
 
@@ -372,11 +328,11 @@ func (a *api) register(t *testing.T, login string) int64 {
 func (a *api) login(t *testing.T, login, password string) identity.Identity {
 	t.Helper()
 	resp := a.call(t, http.MethodPost, "/auth/login", credentials(login, password), nil)
-	resp.expect(t, http.StatusOK)
+	resp.Expect(t, http.StatusOK)
 	var body struct {
 		AccessToken string `json:"access_token"`
 	}
-	resp.decode(t, &body)
+	resp.Decode(t, &body)
 	id, err := a.verifier.Verify(body.AccessToken)
 	if err != nil {
 		t.Fatalf("issued token does not verify: %v", err)
@@ -388,12 +344,12 @@ func (a *api) login(t *testing.T, login, password string) identity.Identity {
 func (a *api) roles(t *testing.T, admin identity.Identity) map[string][]string {
 	t.Helper()
 	resp := a.call(t, http.MethodGet, "/auth/roles", nil, &admin)
-	resp.expect(t, http.StatusOK)
+	resp.Expect(t, http.StatusOK)
 	var list []struct {
 		Name        string   `json:"name"`
 		Permissions []string `json:"permissions"`
 	}
-	resp.decode(t, &list)
+	resp.Decode(t, &list)
 	roles := make(map[string][]string, len(list))
 	for _, r := range list {
 		roles[r.Name] = r.Permissions
