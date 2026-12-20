@@ -44,6 +44,10 @@ internal/platform/          wspólna infrastruktura (bez logiki domenowej)
 - **Reguły w modelu domenowym, nie w serwisie.** Serwis wczytuje obiekt, wywołuje jego metodę i zapisuje
   wynik, np. `finding.AcceptRisk(...)` sam zwraca błąd przy niedozwolonym przejściu.
 - Nazwy z języka dziedziny (finding, scan, violation, gate...), nie generyczne `Manager`, `Helper`, `Data`.
+- Każdy moduł ma `internal/<moduł>/README.md`: odpowiedzialność, powiązania z innymi modułami (i co, gdy
+  tamten nie działa), model i reguły z linkami do kodu, API, dane, testy. **Zmiana w module = aktualizacja jego
+  README**; główny `README.md` tylko linkuje (mapa modułów, test od zera, narzędzia). Kontrakt wywołania
+  między modułami opisuje moduł, który go udostępnia.
 - `httpapi` dzielimy na pliki według zasobu: `router.go` (spis tras) oraz `<zasób>.go` z handlerami
   i ich typami żądań i odpowiedzi w tym samym pliku. Helpery trafiają do `params.go`.
 
