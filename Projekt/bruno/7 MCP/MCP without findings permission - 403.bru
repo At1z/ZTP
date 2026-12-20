@@ -1,0 +1,29 @@
+meta {
+  name: MCP without findings permission - 403
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/findings/mcp
+  body: json
+  auth: bearer
+}
+
+headers {
+  Accept: application/json, text/event-stream
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+body:json {
+  { "jsonrpc": "2.0", "id": 6, "method": "tools/list" }
+}
+
+tests {
+  test("status 403: admin has iam:manage only", function () {
+    expect(res.getStatus()).to.equal(403);
+  });
+}

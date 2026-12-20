@@ -1,0 +1,37 @@
+meta {
+  name: get_finding
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/findings/mcp
+  body: json
+  auth: bearer
+}
+
+headers {
+  Accept: application/json, text/event-stream
+}
+
+auth:bearer {
+  token: {{analystToken}}
+}
+
+body:json {
+  {
+    "jsonrpc": "2.0",
+    "id": 3,
+    "method": "tools/call",
+    "params": { "name": "get_finding", "arguments": { "id": {{criticalId}} } }
+  }
+}
+
+tests {
+  test("the CRITICAL finding with its current version", function () {
+    const f = res.getBody().result.structuredContent;
+    expect(f.severity).to.equal("CRITICAL");
+    expect(f.version).to.be.above(1);
+    bru.setVar("criticalVersion", f.version);
+  });
+}

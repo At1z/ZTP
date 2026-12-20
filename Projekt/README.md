@@ -19,7 +19,7 @@ Analityk / CI ──REST──► gateway ──► auth          (konta, role, 
                            │
                            ├──► scanning ──outbox──REST──► findings   (skan → znaleziska, triage)
                            │                                  ▲
-                           └──► findings ─────────────────────┘
+                           └──► findings (REST i MCP) ────────┘
                            └──► policy ──REST──► findings             (bramka PASS / FAIL / PENDING)
 ```
 
@@ -28,16 +28,17 @@ Analityk / CI ──REST──► gateway ──► auth          (konta, role, 
 | [gateway](internal/gateway/README.md)           | jedyne wejście, weryfikacja JWT, tożsamość w nagłówkach `X-User-*` | —              |
 | [auth](internal/auth/README.md)                 | rejestracja, logowanie, role i uprawnienia                         | `auth`         |
 | [scanning](internal/scanning/README.md)         | parsowanie Terraform, reguły, idempotentne skany, outbox           | `scanning`     |
-| [findings](internal/findings/README.md) (rdzeń) | cykl życia znaleziska, deduplikacja, triage                        | `findings`     |
+| [findings](internal/findings/README.md) (rdzeń) | cykl życia znaleziska, deduplikacja, triage; REST i serwer MCP     | `findings`     |
 | [policy](internal/policy/README.md)             | werdykt bramki jakości dla skanu                                   | —              |
 | [platform](internal/platform/README.md)         | wspólna infrastruktura: błędy → HTTP, tożsamość, JWT, migracje     | —              |
 
-| Połączenie          | Protokół                                | Co płynie                                    | Opis                                                                  |
-| ------------------- | --------------------------------------- | -------------------------------------------- | --------------------------------------------------------------------- |
-| klient → gateway    | REST, `Authorization: Bearer`           | wszystkie żądania                            | [gateway](internal/gateway/README.md)                                 |
-| gateway → moduły    | REST, `X-User-Id`, `X-User-Permissions` | żądanie bez tokena, z tożsamością            | [gateway](internal/gateway/README.md#reguły)                          |
-| scanning → findings | REST z outboxa, co najmniej raz         | `ScanCompleted` z naruszeniami pełnego skanu | [findings](internal/findings/README.md#przyjęcie-skanu)               |
-| policy → findings   | REST                                    | czy skan przetworzony, znaleziska wg statusu | [findings](internal/findings/README.md#podsumowanie-skanu-dla-bramki) |
+| Połączenie             | Protokół                                | Co płynie                                        | Opis                                                                  |
+| ---------------------- | --------------------------------------- | ------------------------------------------------ | --------------------------------------------------------------------- |
+| klient → gateway       | REST, `Authorization: Bearer`           | wszystkie żądania                                | [gateway](internal/gateway/README.md)                                 |
+| asystent AI → findings | MCP (Streamable HTTP) przez gateway     | `list_findings`, `get_finding`, `triage_finding` | [findings](internal/findings/README.md#mcp)                           |
+| gateway → moduły       | REST, `X-User-Id`, `X-User-Permissions` | żądanie bez tokena, z tożsamością                | [gateway](internal/gateway/README.md#reguły)                          |
+| scanning → findings    | REST z outboxa, co najmniej raz         | `ScanCompleted` z naruszeniami pełnego skanu     | [findings](internal/findings/README.md#przyjęcie-skanu)               |
+| policy → findings      | REST                                    | czy skan przetworzony, znaleziska wg statusu     | [findings](internal/findings/README.md#podsumowanie-skanu-dla-bramki) |
 
 Moduły nie importują się nawzajem i nie czytają cudzych schematów; dostępne są tylko z sieci Dockera.
 
@@ -120,7 +121,7 @@ Zarządzanie rolami (np. rola `approver` do akceptowania ryzyka CRITICAL) opisuj
 
 Kolekcja w `bruno/` przechodzi cały scenariusz od góry do dołu: konta i role, skany z powtórką i błędami,
 znaleziska ze skanu, triage z 400/409/422, rozwiązanie i ponowne otwarcie kolejnymi skanami, 401/403/404,
-bramka (PENDING, FAIL, PASS po poprawce, skan zastąpiony).
+bramka (PENDING, FAIL, PASS po poprawce, skan zastąpiony), narzędzia MCP z tymi samymi regułami.
 Aplikacja: Open Collection → folder `bruno`, środowisko `local`, Runner. Bez aplikacji:
 
 ```sh
