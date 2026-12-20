@@ -18,8 +18,10 @@ make check
 **Wystarczy Docker.** Na komputerze potrzebne są tylko:
 
 - **Docker**, uruchomiony i działający bez `sudo` (`docker ps` jako zwykły użytkownik, instalacja niżej),
-- **`make`** (na Linuxie zwykle jest; bez niego: `scripts/toolbox.sh`, wystarczy bash),
-- na macOS i Windows (Docker Desktop): włączony host networking, Settings → Resources → Network.
+- **`make`** (na Linuxie i macOS zwykle jest; bez niego: `scripts/toolbox.sh`, wystarczy bash).
+
+Działa tak samo na Linuxie, macOS (Docker Desktop) i Windows (WSL2 z Docker Desktop albo Docker Engine;
+repozytorium w systemie plików WSL, np. `~/Repos`, nie na `C:`). Sprawdzone na Linuxie.
 
 Nie trzeba instalować Go, golangci-lint, curl, jq, Node ani Bruno: ma je obraz
 [scripts/toolbox.Dockerfile](scripts/toolbox.Dockerfile), który [scripts/toolbox.sh](scripts/toolbox.sh) buduje sam.
@@ -41,9 +43,10 @@ Zatrzymuje się na pierwszym błędzie. Pierwsze uruchomienie pobiera obrazy i m
 kolejne biorą je z pamięci podręcznej (moduły i cache Go w wolumenie `iacscanner-toolbox-cache`).
 
 Jak to działa: kontener z narzędziami dostaje gniazdo Dockera z komputera, więc kontenery testów i e2e stają
-obok niego; działa w sieci komputera (`--network host`, porty na `localhost`), jako bieżący użytkownik (pliki z `make fmt` czy
-`make build` są twoje), a repozytorium jest zamontowane pod tą samą ścieżką. Dlatego na Docker Desktop
-potrzebny jest host networking.
+obok niego. Nie używa sieci komputera: testcontainers łączy się z bazą przez `host.docker.internal`,
+a e2e dołącza kontener z narzędziami i Bruno do sieci systemu i woła `http://gateway:8080`. Repozytorium jest
+zamontowane pod tą samą ścieżką co na komputerze, a na Linuxie kontener działa jako bieżący użytkownik
+(pliki z `make fmt` czy `make build` są twoje).
 
 Dowolna komenda w kontenerze: `scripts/toolbox.sh go test ./test/unit/scanning/...`.
 
@@ -265,6 +268,7 @@ Aplikacja: Open Collection → folder `bruno`, środowisko `local`, Runner. Bez 
 
 ```sh
 docker run --rm --network host -v "$PWD/bruno":/c -w /c node:22-alpine npx -y @usebruno/cli run --env local
+# macOS, Windows: zamiast --network host dodaj --env-var baseUrl=http://host.docker.internal:8080
 ```
 
 ## Testy

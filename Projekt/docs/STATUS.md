@@ -69,6 +69,8 @@ Ostatnia aktualizacja: 2026-12-20, gałąź `Docs` (sesja 5 zamknięta, do PR).
 - [x] Kontener z narzędziami ([scripts/toolbox.sh](../scripts/toolbox.sh), [toolbox.Dockerfile](../scripts/toolbox.Dockerfile)):
       Go, golangci-lint v2.16.0, make, curl, jq, klient Dockera z Compose. Przez niego idą cele Makefile i hooki
       pre-commit z Go, więc na komputerze wystarczy Docker; `LOCAL=1` = narzędzia lokalne (tak działa CI).
+      Bez sieci hosta (testcontainers przez `host.docker.internal`, e2e w sieci compose), więc działa też
+      na macOS i Windows (WSL2); sprawdzone na Linuxie.
 
 ## Decyzje (materiał do sprawozdania)
 
