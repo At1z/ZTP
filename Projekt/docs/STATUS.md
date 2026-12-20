@@ -1,6 +1,6 @@
 # Stan prac
 
-Ostatnia aktualizacja: 2026-12-20, gałąź `PolicyAndMCP` (sesja 3 zamknięta).
+Ostatnia aktualizacja: 2026-12-20, gałąź `Rules` (sesja 4 w toku).
 
 ## Zrobione
 
@@ -49,51 +49,60 @@ Ostatnia aktualizacja: 2026-12-20, gałąź `PolicyAndMCP` (sesja 3 zamknięta).
       przez gateway: skan → PENDING → FAIL → poprawka → PASS.
 - [x] CI: zadanie `e2e` (system w Dockerze, `scripts/ci-gate.sh` na `examples/insecure` → FAIL i `examples/secure` → PASS).
 - [x] Bruno: foldery `6 Gates` i `7 MCP`, cała kolekcja przechodzi w CLI (56 żądań, 76 testów).
+- [x] Przegląd (`/code-review`) ostatniego PR: `ci-gate.sh` ponawia 502/503/504 i pomija `.terraform/`,
+      treść ponad 1 MiB daje 400 z jasnym komunikatem.
+- [x] **Katalog 20 reguł** (gałąź `Rules`): reguły podzielone na pliki według obszaru (`domain/rules_<obszar>.go`:
+      storage, network, database, compute, access, audit), 16 nowych reguł, każda z testem + i −;
+      [examples/catalog](../examples/catalog/main.tf) łamie każdą regułę raz (test integracyjny przez parser i HTTP);
+      `rule_id` w `api/scanning.yaml` z pełną listą.
 
 ## Decyzje (materiał do sprawozdania)
 
-| Decyzja                                                                                         | Dlaczego                                                                                                  |
-| ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| JWT bez Redisa, ważny 10 min                                                                    | weryfikacja bez pytania auth i bez dodatkowej usługi; cena: zmiana ról działa od następnego logowania     |
-| JWT weryfikuje tylko gateway, moduły czytają `X-User-*`                                         | weryfikacja w jednym miejscu; moduły dostępne tylko z sieci Dockera                                       |
-| RBAC: users, roles, permissions, role_permissions, user_roles                                   | uprawnienia tylko przez role, kod sprawdza uprawnienie, nie rolę                                          |
-| Role: `admin` (tylko `iam:manage`), `analyst`, `approver` (`findings:accept-critical`), `ci`    | najmniejsze uprawnienia; „CRITICAL akceptuje tylko approver” sprawdzane przez uprawnienie                 |
-| Zawsze zostaje ≥1 użytkownik z `iam:manage` (422)                                               | inaczej nikt nie mógłby już zmienić ról; zmiany IAM pod blokadą `pg_advisory_xact_lock`, test współbieżny |
-| Roli `analyst` nie da się usunąć (422)                                                          | dostaje ją każdy nowy użytkownik                                                                          |
-| Własny prosty mechanizm migracji zamiast biblioteki                                             | ok. 50 linii, każdy plik w transakcji i tylko raz                                                         |
-| Kolejność błędów triage: 400 → 409 → 422                                                        | najpierw złe dane, potem nieaktualna wersja; reguł nie sprawdzamy na stanie, którego klient nie widział   |
-| Wersja rośnie tylko przy zmianie statusu, nie przy `last_seen`                                  | kolejny skan z tym samym problemem nie unieważnia wersji, którą analityk właśnie ogląda                   |
-| Wygasłe ryzyko: liczone jako `open` przy odczycie, zapisywane przy następnej zmianie lub skanie | bez schedulera; reguła w jednym miejscu (`Finding.EffectiveStatus`), filtr `status` liczony w Go          |
-| Fingerprint liczy findings (`sha256(rule, file, resource)`), unikalny w repozytorium            | deduplikacja to odpowiedzialność findings; scanning wysyła tylko naruszenia                               |
-| Starszy skan dostarczony po nowszym nie zmienia znalezisk (`superseded`)                        | outbox z ponowieniami może zmienić kolejność; inaczej stary skan „naprawiałby” nowe problemy              |
-| Przyjęcie skanu pod `pg_advisory_xact_lock(repozytorium)` + `FOR UPDATE`                        | dwa skany tego samego repo nie tworzą duplikatów; triage w trakcie skanu dostaje 409                      |
-| `/internal/events` bez tożsamości, chronione tylko siecią Dockera                               | gateway tego nie wystawia (test), moduły nie mają portów na zewnątrz                                      |
-| `depguard` jako testy architektoniczne                                                          | działa w istniejącym `make lint`, pre-commit i CI, bez osobnego frameworka                                |
-| Parser HCL bez kontekstu: `var`, odwołania i funkcje = `Unknown`, `null` = nie ustawione        | bez `terraform plan`; reguła nigdy nie zgłasza `Unknown`, więc brak fałszywych alarmów kosztem pominięć   |
-| Reguły S3 i SG sprawdzają też osobne zasoby (`aws_s3_bucket_acl`, `aws_security_group_rule`...) | nowszy provider AWS (v4+) przenosi te ustawienia do osobnych zasobów                                      |
-| Plik bez parsera = 400 (nie pomijamy go)                                                        | pominięty plik ukryłby jego problemy, a findings uznałby je za naprawione                                 |
-| Jedno naruszenie reguły na zasób (np. kilka otwartych `ingress`)                                | fingerprint w findings to reguła + plik + zasób, więc i tak byłoby jedno znalezisko                       |
-| `Idempotency-Key` w obrębie użytkownika, hash treści niezależny od kolejności plików            | klucze różnych klientów się nie zderzają; ta sama treść w innej kolejności to ta sama prośba              |
-| Klucz zajmowany przed zapisem skanu, FK `DEFERRABLE INITIALLY DEFERRED`                         | równoległa powtórka czeka na unikalnym kluczu i dostaje pierwszy skan zamiast drugiego                    |
-| Relay jako gorutyna w scanning, nie osobna usługa                                               | prościej; `FOR UPDATE SKIP LOCKED` pozwala uruchomić kilka instancji bez podwójnej wysyłki                |
-| Relay rezerwuje zdarzenia z dzierżawą (5 min) i wysyła poza transakcją                          | wolny findings nie trzyma połączeń i blokad; cena: zdarzenie padniętego relaya czeka do końca dzierżawy   |
-| `Severity` osobno w scanning i findings, bez wspólnego pakietu                                  | każdy moduł ma własny model; wspólny jest tylko kontrakt zdarzenia (tekst `"HIGH"`), nie typ w Go         |
-| Wspólne `platform/postgres.DB` (transakcje) i `test/integration/apitest` (klient testów)        | ten sam kod był w 3 store'ach i 4 pakietach testów (DRY); moduły dalej nie importują się nawzajem         |
-| Czasy outboxa z zegara serwisu, nie `now()` bazy                                                | relay porównuje je z zegarem serwisu; przy rozjechanych zegarach zdarzenie czekało bez powodu (test)      |
-| Skan bez naruszeń też wysyła `ScanCompleted`                                                    | tylko tak findings rozwiązuje naprawione problemy                                                         |
-| Bramkę blokują `open` i `acknowledged`, nie `accepted_risk`                                     | `acknowledged` to tylko „widzę”; przepuszcza jawna akceptacja z powodem i terminem (CRITICAL: approver)   |
-| Progi bramki domyślnie 0 / 0, MEDIUM i LOW nie blokują                                          | każdy CRITICAL i HIGH trzeba naprawić albo jawnie zaakceptować; progi zmienia env bez zmiany kodu         |
-| Skan zastąpiony nowszym: zawsze `FAIL` „scan again” + `superseded_by` (zmiana po przeglądzie)   | stan repo pochodzi z cudzego skanu (inny commit lub gałąź), PASS byłby dziurą; ponowienie robi nowy skan  |
-| Klucz idempotencji w `ci-gate.sh` z commita i uruchomienia pipeline'u (`GITHUB_RUN_ID`, próba)  | sam hash treści zwracał stary skan po powrocie do starego kodu; powtórka żądania dalej nie dubluje skanu  |
-| Nieznany `scanId` w bramce to `PENDING`, nie 404                                                | zdarzenie może jeszcze iść przez outbox; CI i tak ma limit czasu (`ci-gate.sh`, `GATE_TIMEOUT`)           |
-| Findings nie odpowiada → bramka 503                                                             | brak danych to nie `PASS`; szczegóły w logu, w odpowiedzi ogólny komunikat bez adresów wewnętrznych       |
-| Liczby statusów liczy findings, o blokowaniu decyduje policy                                    | reguła bramki w domenie policy (`ScanState.Unresolved`), findings nie zna pojęcia bramki                  |
-| Podsumowanie skanu bez transakcji: najpierw znaleziska, potem stan repozytorium                 | skan zapisuje oba w jednej transakcji, więc `superseded: false` gwarantuje liczby z tego skanu            |
-| MCP jako drugi adapter w findings, nie osobna usługa                                            | te same przypadki użycia i reguły bez duplikacji; moduł ma dwa wejścia (REST, MCP)                        |
-| MCP bezstanowy, tylko POST, pod `/findings/mcp`                                                 | działa za gatewayem jak każda trasa, bez sesji; gateway nie wymaga zmian                                  |
-| Kontrakt pisany ręcznie, pilnowany walidacją każdej odpowiedzi w testach                        | bez generatora; istniejące testy stają się testami kontraktu; schematy bez nieznanych pól łapią zmiany    |
-| Treść żądania do 1 MiB, ponad limit 400 z jasnym komunikatem (nie 413, bez wysyłki w częściach) | wystarcza na repozytoria z projektu (YAGNI); bez nowego rodzaju błędu i zmian kontraktów                  |
-| `ci-gate.sh` ponawia 502/503/504 jak `PENDING`, pomija `.terraform/`                            | chwilowa niedostępność modułu to nie błąd pipeline'u; pobrane moduły to cudzy kod (po przeglądzie)        |
+| Decyzja                                                                                            | Dlaczego                                                                                                  |
+| -------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| JWT bez Redisa, ważny 10 min                                                                       | weryfikacja bez pytania auth i bez dodatkowej usługi; cena: zmiana ról działa od następnego logowania     |
+| JWT weryfikuje tylko gateway, moduły czytają `X-User-*`                                            | weryfikacja w jednym miejscu; moduły dostępne tylko z sieci Dockera                                       |
+| RBAC: users, roles, permissions, role_permissions, user_roles                                      | uprawnienia tylko przez role, kod sprawdza uprawnienie, nie rolę                                          |
+| Role: `admin` (tylko `iam:manage`), `analyst`, `approver` (`findings:accept-critical`), `ci`       | najmniejsze uprawnienia; „CRITICAL akceptuje tylko approver” sprawdzane przez uprawnienie                 |
+| Zawsze zostaje ≥1 użytkownik z `iam:manage` (422)                                                  | inaczej nikt nie mógłby już zmienić ról; zmiany IAM pod blokadą `pg_advisory_xact_lock`, test współbieżny |
+| Roli `analyst` nie da się usunąć (422)                                                             | dostaje ją każdy nowy użytkownik                                                                          |
+| Własny prosty mechanizm migracji zamiast biblioteki                                                | ok. 50 linii, każdy plik w transakcji i tylko raz                                                         |
+| Kolejność błędów triage: 400 → 409 → 422                                                           | najpierw złe dane, potem nieaktualna wersja; reguł nie sprawdzamy na stanie, którego klient nie widział   |
+| Wersja rośnie tylko przy zmianie statusu, nie przy `last_seen`                                     | kolejny skan z tym samym problemem nie unieważnia wersji, którą analityk właśnie ogląda                   |
+| Wygasłe ryzyko: liczone jako `open` przy odczycie, zapisywane przy następnej zmianie lub skanie    | bez schedulera; reguła w jednym miejscu (`Finding.EffectiveStatus`), filtr `status` liczony w Go          |
+| Fingerprint liczy findings (`sha256(rule, file, resource)`), unikalny w repozytorium               | deduplikacja to odpowiedzialność findings; scanning wysyła tylko naruszenia                               |
+| Starszy skan dostarczony po nowszym nie zmienia znalezisk (`superseded`)                           | outbox z ponowieniami może zmienić kolejność; inaczej stary skan „naprawiałby” nowe problemy              |
+| Przyjęcie skanu pod `pg_advisory_xact_lock(repozytorium)` + `FOR UPDATE`                           | dwa skany tego samego repo nie tworzą duplikatów; triage w trakcie skanu dostaje 409                      |
+| `/internal/events` bez tożsamości, chronione tylko siecią Dockera                                  | gateway tego nie wystawia (test), moduły nie mają portów na zewnątrz                                      |
+| `depguard` jako testy architektoniczne                                                             | działa w istniejącym `make lint`, pre-commit i CI, bez osobnego frameworka                                |
+| Parser HCL bez kontekstu: `var`, odwołania i funkcje = `Unknown`, `null` = nie ustawione           | bez `terraform plan`; reguła nigdy nie zgłasza `Unknown`, więc brak fałszywych alarmów kosztem pominięć   |
+| Reguły S3 i SG sprawdzają też osobne zasoby (`aws_s3_bucket_acl`, `aws_security_group_rule`...)    | nowszy provider AWS (v4+) przenosi te ustawienia do osobnych zasobów                                      |
+| Plik bez parsera = 400 (nie pomijamy go)                                                           | pominięty plik ukryłby jego problemy, a findings uznałby je za naprawione                                 |
+| Jedno naruszenie reguły na zasób (np. kilka otwartych `ingress`)                                   | fingerprint w findings to reguła + plik + zasób, więc i tak byłoby jedno znalezisko                       |
+| `Idempotency-Key` w obrębie użytkownika, hash treści niezależny od kolejności plików               | klucze różnych klientów się nie zderzają; ta sama treść w innej kolejności to ta sama prośba              |
+| Klucz zajmowany przed zapisem skanu, FK `DEFERRABLE INITIALLY DEFERRED`                            | równoległa powtórka czeka na unikalnym kluczu i dostaje pierwszy skan zamiast drugiego                    |
+| Relay jako gorutyna w scanning, nie osobna usługa                                                  | prościej; `FOR UPDATE SKIP LOCKED` pozwala uruchomić kilka instancji bez podwójnej wysyłki                |
+| Relay rezerwuje zdarzenia z dzierżawą (5 min) i wysyła poza transakcją                             | wolny findings nie trzyma połączeń i blokad; cena: zdarzenie padniętego relaya czeka do końca dzierżawy   |
+| `Severity` osobno w scanning i findings, bez wspólnego pakietu                                     | każdy moduł ma własny model; wspólny jest tylko kontrakt zdarzenia (tekst `"HIGH"`), nie typ w Go         |
+| Wspólne `platform/postgres.DB` (transakcje) i `test/integration/apitest` (klient testów)           | ten sam kod był w 3 store'ach i 4 pakietach testów (DRY); moduły dalej nie importują się nawzajem         |
+| Czasy outboxa z zegara serwisu, nie `now()` bazy                                                   | relay porównuje je z zegarem serwisu; przy rozjechanych zegarach zdarzenie czekało bez powodu (test)      |
+| Skan bez naruszeń też wysyła `ScanCompleted`                                                       | tylko tak findings rozwiązuje naprawione problemy                                                         |
+| Bramkę blokują `open` i `acknowledged`, nie `accepted_risk`                                        | `acknowledged` to tylko „widzę”; przepuszcza jawna akceptacja z powodem i terminem (CRITICAL: approver)   |
+| Progi bramki domyślnie 0 / 0, MEDIUM i LOW nie blokują                                             | każdy CRITICAL i HIGH trzeba naprawić albo jawnie zaakceptować; progi zmienia env bez zmiany kodu         |
+| Skan zastąpiony nowszym: zawsze `FAIL` „scan again” + `superseded_by` (zmiana po przeglądzie)      | stan repo pochodzi z cudzego skanu (inny commit lub gałąź), PASS byłby dziurą; ponowienie robi nowy skan  |
+| Klucz idempotencji w `ci-gate.sh` z commita i uruchomienia pipeline'u (`GITHUB_RUN_ID`, próba)     | sam hash treści zwracał stary skan po powrocie do starego kodu; powtórka żądania dalej nie dubluje skanu  |
+| Nieznany `scanId` w bramce to `PENDING`, nie 404                                                   | zdarzenie może jeszcze iść przez outbox; CI i tak ma limit czasu (`ci-gate.sh`, `GATE_TIMEOUT`)           |
+| Findings nie odpowiada → bramka 503                                                                | brak danych to nie `PASS`; szczegóły w logu, w odpowiedzi ogólny komunikat bez adresów wewnętrznych       |
+| Liczby statusów liczy findings, o blokowaniu decyduje policy                                       | reguła bramki w domenie policy (`ScanState.Unresolved`), findings nie zna pojęcia bramki                  |
+| Podsumowanie skanu bez transakcji: najpierw znaleziska, potem stan repozytorium                    | skan zapisuje oba w jednej transakcji, więc `superseded: false` gwarantuje liczby z tego skanu            |
+| MCP jako drugi adapter w findings, nie osobna usługa                                               | te same przypadki użycia i reguły bez duplikacji; moduł ma dwa wejścia (REST, MCP)                        |
+| MCP bezstanowy, tylko POST, pod `/findings/mcp`                                                    | działa za gatewayem jak każda trasa, bez sesji; gateway nie wymaga zmian                                  |
+| Kontrakt pisany ręcznie, pilnowany walidacją każdej odpowiedzi w testach                           | bez generatora; istniejące testy stają się testami kontraktu; schematy bez nieznanych pól łapią zmiany    |
+| Treść żądania do 1 MiB, ponad limit 400 z jasnym komunikatem (nie 413, bez wysyłki w częściach)    | wystarcza na repozytoria z projektu (YAGNI); bez nowego rodzaju błędu i zmian kontraktów                  |
+| `ci-gate.sh` ponawia 502/503/504 jak `PENDING`, pomija `.terraform/`                               | chwilowa niedostępność modułu to nie błąd pipeline'u; pobrane moduły to cudzy kod (po przeglądzie)        |
+| 20 reguł, każda na jednym zasobie, pliki według obszaru AWS                                        | bez grafu zasobów parser zostaje prosty; plik na obszar zamiast jednego długiego `rules.go`               |
+| Brak atrybutu = naruszenie tylko, gdy AWS domyślnie wyłącza ochronę (szyfrowanie, rotacja, IMDSv2) | zgodnie z faktycznym zachowaniem AWS; reguła dalej nie zgłasza `Unknown`, więc bez fałszywych alarmów     |
+| Polityka IAM czytana tylko z tekstu JSON (też heredoc), `jsonencode` = `Unknown`                   | parser nie wylicza funkcji; lepiej pominąć niż zgadywać                                                   |
 
 ## Zmiany względem pierwotnego planu (naniesione w `ignore/PROJEKT.md` i `ignore/ZAKRES_PRAC.txt`)
 
@@ -163,8 +172,9 @@ Gotowe, gdy: wysłany skan tworzy znaleziska, a powtórka i awaria findings nicz
 
 Gotowe, gdy: pełny scenariusz CI działa: skan → bramka PENDING → PASS/FAIL.
 
-### Sesja 4: dokumentacja i domknięcie — bez nowych funkcji
+### Sesja 4: przegląd, katalog reguł, dokumentacja i domknięcie
 
+0. Przegląd kodu i poprawki; katalog 20 reguł zamiast 4 (decyzja z 2026-12-20). ✅ reguły
 1. 2 ADR-y (`docs/adr/`): outbox zamiast bezpośredniego REST, optimistic zamiast pessimistic locking.
 2. Sprawozdanie (do 5 stron + diagramy C4): gdzie i jak spełniamy każde wymaganie, reguły z miejscem
    w kodzie i testem, wynik pytania badawczego, zmiany względem zgłoszenia.
@@ -174,7 +184,8 @@ Gotowe, gdy: pełny scenariusz CI działa: skan → bramka PENDING → PASS/FAIL
 
 ## Następny krok
 
-Sesja 4: dokumentacja i domknięcie (bez nowych funkcji): 2 ADR-y, sprawozdanie z diagramami C4, scenariusz demo
+Poprawki z przeglądu sesji 1–2 (rejestracja z prawem do skanu, limit treści zdarzenia, `last_seen` przy triage),
+potem 2 ADR-y, sprawozdanie z diagramami C4, scenariusz demo
 w README (jest już `scripts/ci-gate.sh` i `examples/`), przegląd całości. Punkt 5 planu (klient CI) w dużej części
 zrobiony jako `scripts/ci-gate.sh` + zadanie `e2e`.
 
