@@ -1,7 +1,7 @@
 meta {
   name: List users
   type: http
-  seq: 5
+  seq: 4
 }
 
 get {
@@ -17,6 +17,8 @@ auth:bearer {
 script:post-response {
   const approver = res.getBody().find((u) => u.login === bru.getEnvVar("approverLogin"));
   if (approver) bru.setVar("approverId", approver.id);
+  const analyst = res.getBody().find((u) => u.login === bru.getEnvVar("analystLogin"));
+  if (analyst) bru.setVar("analystId", analyst.id);
 }
 
 tests {
@@ -26,5 +28,5 @@ tests {
 }
 
 docs {
-  Finds the id of the approver user for the next request.
+  Finds the ids of the analyst and approver users for the next requests.
 }

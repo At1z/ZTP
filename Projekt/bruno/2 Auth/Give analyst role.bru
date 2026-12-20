@@ -1,0 +1,25 @@
+meta {
+  name: Give analyst role
+  type: http
+  seq: 5
+}
+
+put {
+  url: {{baseUrl}}/auth/roles/analyst/users/{{analystId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{adminToken}}
+}
+
+tests {
+  test("status 204", function () {
+    expect(res.getStatus()).to.equal(204);
+  });
+}
+
+docs {
+  A registered account only reads (role viewer); role analyst adds scans:create and findings:triage.
+}

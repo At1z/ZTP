@@ -4,7 +4,7 @@
 #   scripts/ci-gate.sh <repository> <directory with .tf files>
 #
 # Env: GATEWAY (default http://localhost:8080), SCANNER_LOGIN, SCANNER_PASSWORD (a user with
-# scans:create and gates:read, e.g. any registered analyst), GATE_TIMEOUT seconds (default 60),
+# scans:create and gates:read, e.g. role ci from scripts/create-user.sh), GATE_TIMEOUT seconds (default 60),
 # IDEMPOTENCY_KEY (default: hash of the repository, the files, the commit and the pipeline run, so a retried
 # request does not scan twice, but a later commit or a re-run of the pipeline scans again).
 # Skips .terraform/ (modules downloaded by terraform init are not the repository's code).
