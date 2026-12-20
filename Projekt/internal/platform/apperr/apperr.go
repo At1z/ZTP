@@ -12,6 +12,7 @@ var (
 	ErrRuleViolation   = errors.New("rule violation")
 	ErrUnauthenticated = errors.New("unauthenticated")
 	ErrForbidden       = errors.New("forbidden")
+	ErrUnavailable     = errors.New("unavailable")
 )
 
 // Error is an error of a given kind with a message meant for the caller.
@@ -40,3 +41,6 @@ func Unauthenticated(msg string) error { return &Error{ErrUnauthenticated, msg} 
 
 // Forbidden reports a known caller without the required permission.
 func Forbidden(msg string) error { return &Error{ErrForbidden, msg} }
+
+// Unavailable reports that a module this one depends on cannot answer now; retrying later may help.
+func Unavailable(msg string) error { return &Error{ErrUnavailable, msg} }

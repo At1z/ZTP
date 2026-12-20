@@ -55,6 +55,19 @@ services:
       postgres:
         condition: service_healthy
 
+  policy:
+    build:
+      context: .
+      args:
+        SERVICE: policy
+    environment:
+      FINDINGS_URL: http://findings:8080
+      # Unresolved (open or acknowledged) findings the gate lets through.
+      GATE_MAX_CRITICAL: ${GATE_MAX_CRITICAL:-0}
+      GATE_MAX_HIGH: ${GATE_MAX_HIGH:-0}
+    depends_on:
+      - findings
+
   # The only service with a published port: every request enters through the gateway.
   gateway:
     build:
@@ -65,6 +78,7 @@ services:
       AUTH_URL: http://auth:8080
       FINDINGS_URL: http://findings:8080
       SCANNING_URL: http://scanning:8080
+      POLICY_URL: http://policy:8080
       JWT_SECRET: *jwt-secret
     ports:
       - "8080:8080"
@@ -72,6 +86,7 @@ services:
       - auth
       - findings
       - scanning
+      - policy
 
 volumes:
   pgdata:

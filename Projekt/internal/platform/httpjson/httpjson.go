@@ -56,6 +56,8 @@ func StatusOf(err error) int {
 		return http.StatusConflict
 	case errors.Is(err, apperr.ErrRuleViolation):
 		return http.StatusUnprocessableEntity
+	case errors.Is(err, apperr.ErrUnavailable):
+		return http.StatusServiceUnavailable
 	default:
 		return http.StatusInternalServerError
 	}
