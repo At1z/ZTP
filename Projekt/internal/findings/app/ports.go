@@ -28,6 +28,8 @@ type Store interface {
 
 	// MarkEventProcessed records an event; it returns false when the event was already recorded.
 	MarkEventProcessed(ctx context.Context, eventID, scanID, repository string) (bool, error)
+	// ScanRepository returns the repository of a processed scan; false when the scan was not received.
+	ScanRepository(ctx context.Context, scanID string) (string, bool, error)
 	// LockRepository serializes scans of one repository until the transaction ends.
 	LockRepository(ctx context.Context, repository string) error
 	// FindingsOfRepository returns all findings of the repository, locked until the transaction ends.

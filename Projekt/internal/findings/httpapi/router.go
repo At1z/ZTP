@@ -38,5 +38,6 @@ func NewRouter(svc *app.Service) http.Handler {
 	})
 
 	r.Post("/internal/events", h.receiveEvent)
+	r.Get("/internal/scans/{scanID}/summary", h.getScanSummary)
 	return r
 }
