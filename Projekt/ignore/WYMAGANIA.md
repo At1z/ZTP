@@ -10,17 +10,17 @@ Jeśli wymaganie nie ma sensu w projekcie, nie realizować na siłę: napisać d
 - [x] Testy jednostkowe: dla każdej istotnej reguły scenariusz pozytywny i negatywny.
 
 ## 3.5
-- [ ] Co najmniej dwa moduły komunikujące się przez REST.
-- [ ] Kontrakt modułu.
+- [x] Co najmniej dwa moduły komunikujące się przez REST.
+- [x] Kontrakt modułu.
 - [x] Rozróżnione rodzaje błędów dla wywołującego: złe dane, naruszona reguła, konflikt stanu.
-- [ ] Testy integracyjne: każdy przypadek użycia testowany przez kontrakt, z prawdziwą bazą danych.
-- [ ] Architektura dobrana do typu modułu.
+- [x] Testy integracyjne: każdy przypadek użycia testowany przez kontrakt, z prawdziwą bazą danych.
+- [x] Architektura dobrana do typu modułu.
 - [x] Ciągłość pracy z agentem AI: stan pracy zapisany w repozytorium i wczytywany automatycznie na początku każdej sesji.
 
 ## 4.0
-- [ ] Co najmniej trzy moduły.
-- [ ] Co najmniej dwa protokoły komunikacji, w tym MCP.
-- [ ] Architektura wnętrza modułu bardziej złożona niż same warstwy (porty i adaptery, CQRS albo event sourcing).
+- [x] Co najmniej trzy moduły.
+- [x] Co najmniej dwa protokoły komunikacji, w tym MCP.
+- [x] Architektura wnętrza modułu bardziej złożona niż same warstwy (porty i adaptery, CQRS albo event sourcing).
 - [x] Ochrona przed równoległymi zmianami, sprawdzona testem.
 - [x] Zdarzenia nie giną przy awarii, a powtórzone żądanie nie wykona się drugi raz.
 - [ ] Dwie decyzje architektoniczne w formie ADR, opisane w sprawozdaniu.

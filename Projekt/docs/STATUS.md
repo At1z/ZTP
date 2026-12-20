@@ -1,6 +1,6 @@
 # Stan prac
 
-Ostatnia aktualizacja: 2026-12-20, gałąź `Improvements`.
+Ostatnia aktualizacja: 2026-12-20, gałąź `PolicyAndMCP` (sesja 3 zamknięta).
 
 ## Zrobione
 
@@ -35,6 +35,20 @@ Ostatnia aktualizacja: 2026-12-20, gałąź `Improvements`.
       relay z dzierżawą zamiast transakcji trwającej przez wysyłkę HTTP (test padniętego relaya).
 - [x] Bruno: folder `3 Scans`, findings dostaje skany przez `POST /scans`; `make findings-port` usunięty.
       Cała kolekcja przechodzi w CLI (41 żądań, 55 testów).
+- [x] **policy** (sesja 3): bramka bez bazy, `GET /gates/{scanId}` (`gates:read`) → `PASS` / `FAIL` z powodami /
+      `PENDING`; progi `GATE_MAX_CRITICAL` / `GATE_MAX_HIGH` (domyślnie 0); nierozwiązane = `open` + `acknowledged`;
+      port `Findings` + adapter REST, 503 gdy findings nie odpowiada. Findings: `GET /internal/scans/{id}/summary`.
+      Gateway wystawia `/gates`, nowa reguła `depguard`, usługa w docker-compose. Nowy rodzaj błędu `apperr.Unavailable` (503).
+- [x] **MCP** w findings (`internal/findings/mcpapi`): oficjalne Go SDK, bezstanowy Streamable HTTP pod `POST /findings/mcp`
+      (przez gateway, JWT), narzędzia `list_findings`, `get_finding`, `triage_finding` na tych samych metodach
+      `app.Service` co REST; błędy jako błędy narzędzi z prefiksem rodzaju (`conflict:`, `rule violation:`...).
+- [x] **Kontrakty OpenAPI** (`api/*.yaml`) dla auth, scanning, findings, policy; każda odpowiedź w testach integracyjnych
+      walidowana z kontraktem (`apitest.UseContract`, kin-openapi), `test/unit/contract` porównuje kontrakt z trasami routerów.
+- [x] Testy: unit dla każdego werdyktu i granic progów; integracyjne policy na prawdziwym findings (także findings
+      wyłączone); MCP prawdziwym klientem SDK (`test/integration/mcptest`), też przez gateway; end-to-end scenariusz CI
+      przez gateway: skan → PENDING → FAIL → poprawka → PASS.
+- [x] CI: zadanie `e2e` (system w Dockerze, `scripts/ci-gate.sh` na `examples/insecure` → FAIL i `examples/secure` → PASS).
+- [x] Bruno: foldery `6 Gates` i `7 MCP`, cała kolekcja przechodzi w CLI (56 żądań, 76 testów).
 
 ## Decyzje (materiał do sprawozdania)
 
@@ -67,6 +81,16 @@ Ostatnia aktualizacja: 2026-12-20, gałąź `Improvements`.
 | Wspólne `platform/postgres.DB` (transakcje) i `test/integration/apitest` (klient testów)        | ten sam kod był w 3 store'ach i 4 pakietach testów (DRY); moduły dalej nie importują się nawzajem         |
 | Czasy outboxa z zegara serwisu, nie `now()` bazy                                                | relay porównuje je z zegarem serwisu; przy rozjechanych zegarach zdarzenie czekało bez powodu (test)      |
 | Skan bez naruszeń też wysyła `ScanCompleted`                                                    | tylko tak findings rozwiązuje naprawione problemy                                                         |
+| Bramkę blokują `open` i `acknowledged`, nie `accepted_risk`                                     | `acknowledged` to tylko „widzę”; przepuszcza jawna akceptacja z powodem i terminem (CRITICAL: approver)   |
+| Progi bramki domyślnie 0 / 0, MEDIUM i LOW nie blokują                                          | każdy CRITICAL i HIGH trzeba naprawić albo jawnie zaakceptować; progi zmienia env bez zmiany kodu         |
+| Skan zastąpiony nowszym: werdykt według aktualnego stanu repozytorium + `superseded_by`         | findings trzyma tylko aktualny stan; osobny stan na skan to nowa tabela bez wartości dla CI               |
+| Nieznany `scanId` w bramce to `PENDING`, nie 404                                                | zdarzenie może jeszcze iść przez outbox; CI i tak ma limit czasu (`ci-gate.sh`, `GATE_TIMEOUT`)           |
+| Findings nie odpowiada → bramka 503                                                             | brak danych to nie `PASS`; szczegóły w logu, w odpowiedzi ogólny komunikat bez adresów wewnętrznych       |
+| Liczby statusów liczy findings, o blokowaniu decyduje policy                                    | reguła bramki w domenie policy (`ScanState.Unresolved`), findings nie zna pojęcia bramki                  |
+| Podsumowanie skanu bez transakcji: najpierw znaleziska, potem stan repozytorium                 | skan zapisuje oba w jednej transakcji, więc `superseded: false` gwarantuje liczby z tego skanu            |
+| MCP jako drugi adapter w findings, nie osobna usługa                                            | te same przypadki użycia i reguły bez duplikacji; moduł ma dwa wejścia (REST, MCP)                        |
+| MCP bezstanowy, tylko POST, pod `/findings/mcp`                                                 | działa za gatewayem jak każda trasa, bez sesji; gateway nie wymaga zmian                                  |
+| Kontrakt pisany ręcznie, pilnowany walidacją każdej odpowiedzi w testach                        | bez generatora; istniejące testy stają się testami kontraktu; schematy bez nieznanych pól łapią zmiany    |
 
 ## Zmiany względem pierwotnego planu (naniesione w `ignore/PROJEKT.md` i `ignore/ZAKRES_PRAC.txt`)
 
@@ -124,7 +148,7 @@ Gotowe, gdy: findings działa przez gateway, test 50 żądań przechodzi, `depgu
 
 Gotowe, gdy: wysłany skan tworzy znaleziska, a powtórka i awaria findings niczego nie psują.
 
-### Sesja 3: policy + MCP — zamyka 4.0 w kodzie
+### Sesja 3: policy + MCP — zamyka 4.0 w kodzie ✅ (2026-12-20)
 
 1. policy (bez bazy): progi z konfiguracji (env), `GET /gates/{scanId}` → pyta findings
    (`GET /internal/...`: czy skan przetworzony, liczby otwartych CRITICAL i HIGH, z wygasłym ryzykiem
@@ -147,13 +171,15 @@ Gotowe, gdy: pełny scenariusz CI działa: skan → bramka PENDING → PASS/FAIL
 
 ## Następny krok
 
-Sesja 3: policy + MCP. Policy pyta findings (`GET /internal/...`), czy skan `scan_id` jest już przetworzony
-(`processed_events.scan_id`) i ile jest otwartych CRITICAL / HIGH w repozytorium; `scan_id` klient dostaje
-z `POST /scans`.
+Sesja 4: dokumentacja i domknięcie (bez nowych funkcji): 2 ADR-y, sprawozdanie z diagramami C4, scenariusz demo
+w README (jest już `scripts/ci-gate.sh` i `examples/`), przegląd całości. Punkt 5 planu (klient CI) w dużej części
+zrobiony jako `scripts/ci-gate.sh` + zadanie `e2e`.
 
 ## Otwarte sprawy
 
-- Endpoint dla policy (`GET /internal/...`: czy skan przetworzony, liczby otwartych CRITICAL/HIGH) w sesji 3.
 - Na laptopie Go i `golangci-lint` są w `~/.local/go/bin` i `~/go/bin` (muszą być na PATH dla pre-commit).
 - `ignore/` jest od commitu `c96a320` w gicie (wcześniej poza nim): do decyzji, czy tak zostaje.
 - Prettier działa przez pre-commit (`pre-commit run prettier --files ...`).
+- Zadanie `e2e` w GitHub Actions jeszcze nie ruszyło na GitHubie (sprawdzone lokalnie: skrypt na żywym systemie).
+- Hooki pre-commit (`go mod tidy`, lint) widzą też nieśledzone pliki: przy dzieleniu pracy na commity trzeba
+  odłożyć pliki z późniejszych commitów, a `go.mod` dodać w commicie, który pierwszy używa nowej zależności.
