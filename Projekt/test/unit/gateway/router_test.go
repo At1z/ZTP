@@ -25,6 +25,9 @@ func TestNewRouterRejectsInvalidModuleURL(t *testing.T) {
 		if _, err := gateway.NewRouter(gateway.Routes{AuthURL: valid, FindingsURL: url, ScanningURL: valid}, verifier(t)); err == nil {
 			t.Errorf("NewRouter(FindingsURL=%q) error = nil, want error", url)
 		}
+		if _, err := gateway.NewRouter(gateway.Routes{AuthURL: valid, FindingsURL: valid, ScanningURL: url}, verifier(t)); err == nil {
+			t.Errorf("NewRouter(ScanningURL=%q) error = nil, want error", url)
+		}
 	}
 }
 
@@ -103,6 +106,40 @@ func TestGatewayRoutesFindingsWithIdentity(t *testing.T) {
 	}
 }
 
+func TestGatewayRoutesScansWithIdentity(t *testing.T) {
+	module := newUpstream(t)
+	gw := newGateway(t, module.URL)
+	caller := identity.Identity{UserID: 4, Permissions: []string{"scans:create"}}
+
+	resp := send(t, http.MethodPost, gw.URL+"/scans",
+		http.Header{"Authorization": {"Bearer " + issue(t, secret, caller)}, "Idempotency-Key": {"k1"}})
+
+	if resp.StatusCode != http.StatusTeapot {
+		t.Fatalf("status = %d, want it forwarded", resp.StatusCode)
+	}
+	got := module.last(t)
+	if id, ok := identity.FromHeaders(got.header); got.path != "/scans" || !ok || id.UserID != 4 {
+		t.Errorf("module got path %q, identity %+v", got.path, id)
+	}
+	if got.header.Get("Idempotency-Key") != "k1" {
+		t.Errorf("module got Idempotency-Key %q, want k1", got.header.Get("Idempotency-Key"))
+	}
+}
+
+func TestScansNeedToken(t *testing.T) {
+	module := newUpstream(t)
+	gw := newGateway(t, module.URL)
+
+	for _, path := range []string{"/scans", "/scans/0b6b2c4e-7d6a-4a8e-9a39-3f2f1e0c9d11"} {
+		if resp := send(t, http.MethodGet, gw.URL+path, nil); resp.StatusCode != http.StatusUnauthorized {
+			t.Errorf("GET %s status = %d, want %d", path, resp.StatusCode, http.StatusUnauthorized)
+		}
+	}
+	if module.calls() != 0 {
+		t.Errorf("module called %d times, want 0", module.calls())
+	}
+}
+
 // --- authentication ---
 
 func TestPublicRoutesNeedNoToken(t *testing.T) {
@@ -114,6 +151,7 @@ func TestPublicRoutesNeedNoToken(t *testing.T) {
 		{http.MethodPost, "/auth/login"},
 		{http.MethodGet, "/auth/health"},
 		{http.MethodGet, "/findings/health"},
+		{http.MethodGet, "/scans/health"},
 	} {
 		resp := send(t, route.method, gw.URL+route.path, nil)
 		if resp.StatusCode != http.StatusTeapot {
