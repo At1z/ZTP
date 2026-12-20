@@ -1,7 +1,12 @@
 # Skaner bezpieczeństwa IaC
 
 System przyjmuje pliki Terraform, wykrywa naruszenia reguł bezpieczeństwa i zarządza znaleziskami
-(deduplikacja, triage, bramka jakości dla CI). Stan prac i decyzje: [docs/STATUS.md](docs/STATUS.md).
+(deduplikacja, triage, bramka jakości dla CI).
+
+- [Sprawozdanie](docs/SPRAWOZDANIE.md): wymagania, reguły z miejscem w kodzie i testem, pytanie badawcze, diagramy C4
+- ADR: [0001 outbox zamiast bezpośredniego REST](docs/adr/0001-outbox-zamiast-bezposredniego-rest.md),
+  [0002 optimistic zamiast pessimistic locking](docs/adr/0002-optimistic-zamiast-pessimistic-locking.md)
+- Stan prac i decyzje: [docs/STATUS.md](docs/STATUS.md)
 
 ## Uruchomienie
 
@@ -55,6 +60,33 @@ w `common.yaml`). Kontrakt jest sprawdzany na dwa sposoby:
 
 Podgląd: dowolny edytor OpenAPI, np. `docker run --rm -p 8081:8080 -e SWAGGER_JSON=/api/findings.yaml
 -v "$PWD/api":/api swaggerapi/swagger-ui` i `http://localhost:8081`.
+
+## Demo w 5 poleceniach
+
+Tak, jak używa systemu pipeline CI: skan wszystkich plików `.tf` z folderu, czekanie na werdykt bramki,
+kod wyjścia 0 (`PASS`), 1 (`FAIL`) albo 2 (błąd). Wymaga `curl` i `jq`.
+
+```sh
+make up
+scripts/create-user.sh ci-bot ci-bot-password ci          # rejestracja + rola ci (skan i bramka)
+export SCANNER_LOGIN=ci-bot SCANNER_PASSWORD=ci-bot-password
+
+scripts/ci-gate.sh demo/infra examples/insecure   # FAIL (1): publiczny kubełek S3 (CRITICAL), SSH z internetu (HIGH)
+scripts/ci-gate.sh demo/infra examples/secure     # PASS (0): te same zasoby naprawione, znaleziska są resolved
+```
+
+Wynik pierwszego skanu:
+
+```
+scan …: 3 violation(s)
+gate: FAIL
+  - 1 unresolved CRITICAL finding(s) (open or acknowledged), at most 0 allowed: fix them and scan again, or accept the risk
+  - 1 unresolved HIGH finding(s) (open or acknowledged), at most 0 allowed: fix them and scan again, or accept the risk
+```
+
+[examples/catalog](examples/catalog/main.tf) łamie każdą z 20 reguł skanera raz
+(`scripts/ci-gate.sh demo/catalog examples/catalog`: 20 naruszeń, `FAIL`). Triage, akceptację ryzyka, konflikt
+wersji i MCP pokazuje scenariusz poniżej albo kolekcja Bruno.
 
 ## Jak przetestować system od zera
 

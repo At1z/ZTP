@@ -1,6 +1,6 @@
 # Stan prac
 
-Ostatnia aktualizacja: 2026-12-20, gałąź `Docs` (sesja 4 zmergowana jako #10, sesja 5 w toku).
+Ostatnia aktualizacja: 2026-12-20, gałąź `Docs` (sesja 5 zamknięta, do PR).
 
 ## Zrobione
 
@@ -61,6 +61,9 @@ Ostatnia aktualizacja: 2026-12-20, gałąź `Docs` (sesja 4 zmergowana jako #10,
       którego zdarzenie by się nie zmieściło (400, nic nie zapisane); triage nie cofa `last_seen` (test na store);
       skrót bcrypt dla nieznanego loginu liczony przy starcie; gateway nasłuchuje tylko na `127.0.0.1`.
       Bruno: 57 żądań, 77 testów.
+- [x] **Dokumentacja** (sesja 5): [ADR 0001](adr/0001-outbox-zamiast-bezposredniego-rest.md),
+      [ADR 0002](adr/0002-optimistic-zamiast-pessimistic-locking.md), [sprawozdanie](SPRAWOZDANIE.md) z diagramami C4,
+      demo w README; test pytania badawczego powtórzony 40 razy: zawsze 1 × 200, 49 × 409.
 
 ## Decyzje (materiał do sprawozdania)
 
@@ -195,7 +198,7 @@ i poprawki, a dokumentacja przeszła do sesji 5.
 
 Gotowe, gdy: lint, `make test`, Bruno (57 żądań, 77 testów) i `ci-gate.sh` przechodzą na świeżym systemie. ✅
 
-### Sesja 5: dokumentacja i domknięcie — bez nowych funkcji
+### Sesja 5: dokumentacja i domknięcie — bez nowych funkcji ✅ (2026-12-20, gałąź `Docs`)
 
 1. 2 ADR-y (`docs/adr/`): outbox zamiast bezpośredniego REST, optimistic zamiast pessimistic locking.
 2. Sprawozdanie (do 5 stron + diagramy C4): gdzie i jak spełniamy każde wymaganie, reguły z miejscem
@@ -205,8 +208,8 @@ Gotowe, gdy: lint, `make test`, Bruno (57 żądań, 77 testów) i `ci-gate.sh` p
 
 ## Następny krok
 
-Sesja 5: 2 ADR-y, sprawozdanie z diagramami C4, scenariusz demo w README (są już `scripts/create-user.sh`,
-`scripts/ci-gate.sh` i `examples/insecure`, `secure`, `catalog`).
+Projekt kompletny na 4.0: PR gałęzi `Docs`, potem wersja do oddania na Delcie (repozytorium w organizacji
+prowadzącego). Przed oddaniem: decyzja o `ignore/` w gicie (sprawozdanie linkuje `ignore/POZA_ZAKRESEM.txt`).
 
 ## Otwarte sprawy
 

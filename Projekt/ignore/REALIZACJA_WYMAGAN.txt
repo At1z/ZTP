@@ -22,8 +22,11 @@ Stan: [x] zrobione, [~] częściowo, [ ] do zrobienia. Ostatnia aktualizacja: 20
 [x] Ochrona przed równoległymi zmianami: wersja znaleziska (optimistic locking), test z 50 równoległymi żądaniami. (wynik: 1 x 200, 49 x 409)
 [x] Zdarzenia nie giną: outbox w Skanowaniu zapisywany w tej samej transakcji co wynik skanu. (test TestEventWaitsWhileFindingsIsDownAndArrivesLater, TestTwoRelaysNeverSendTheSameEvent)
 [x] Powtórzone żądanie nie wykona się drugi raz: klucz idempotentności przy zleceniu skanu, pomijanie już przetworzonych zdarzeń w Znaleziskach. (findings: processed_events; scanning: idempotency_keys, test TestConcurrentRetriesStartOneScan)
-[ ] Dwa ADR: outbox zamiast bezpośredniego REST, optimistic zamiast pessimistic locking.
+[x] Dwa ADR: outbox zamiast bezpośredniego REST, optimistic zamiast pessimistic locking. (docs/adr/0001, docs/adr/0002, streszczenie w docs/SPRAWOZDANIE.md rozdz. 5)
 [x] Testy architektoniczne: automatyczne sprawdzanie, że domena nie importuje bazy ani frameworka i moduły nie sięgają do siebie nawzajem. (depguard w .golangci.yml)
+
+SPRAWOZDANIE
+[x] docs/SPRAWOZDANIE.md: problem i wzorzec analityczny, moduły i architektura, kontrakty, reguły z miejscem w kodzie i testem, mapa wymagań, ADR-y, pytanie badawcze (1 x 200, 49 x 409 w 40 uruchomieniach), zmiany względem zgłoszenia, diagramy C4 (kontekst, kontenery, komponenty findings) i sekwencja skanu.
 
 DODATKOWO (poza wymaganiami)
 [x] Uruchomienie jednym poleceniem: make up (docker compose).

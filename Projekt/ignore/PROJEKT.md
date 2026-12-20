@@ -161,7 +161,7 @@ Jakość i automatyzacja: `make` (start, testy, lint), golangci-lint (gofumpt, g
 - [x] `auth`: rejestracja, logowanie, RBAC, zarządzanie rolami + testy unit i integracyjne.
 - [x] `gateway`: weryfikacja JWT, tożsamość w nagłówkach, test end-to-end.
 - [x] Narzędzia: golangci-lint, Prettier, pre-commit, Makefile, GitHub Actions.
-- [ ] Szablony ADR i sprawozdania.
+- [x] ADR i sprawozdanie (`docs/adr/`, `docs/SPRAWOZDANIE.md`).
 - [x] `findings`: domena (tabela przejść, reconcile), REST, przyjęcie zdarzeń, testy unit i integracyjne, test 50 PATCH.
 - [x] Testy architektoniczne (`depguard`).
 - [x] `scanning` (parser, reguły, REST, outbox, testy).
@@ -171,10 +171,11 @@ Jakość i automatyzacja: `make` (start, testy, lint), golangci-lint (gofumpt, g
 - [x] Kontrakty OpenAPI dla modułów, sprawdzane testami.
 - [x] Przegląd całości (`/code-review`) i poprawki (sesja 4).
 - [x] Katalog 20 reguł skanowania (sesja 4).
-- [ ] ADR-y (sesja 5).
-- [ ] Sprawozdanie (do 5 stron + diagramy, sesja 5).
+- [x] ADR-y (sesja 5).
+- [x] Sprawozdanie (do 5 stron + diagramy, sesja 5).
 
 ## Dziennik prac
+- **2026-12-20** (gałąź `Docs`, sesja 5): ADR 0001 (outbox) i 0002 (optimistic locking) w `docs/adr/`; `docs/SPRAWOZDANIE.md` z mapą wymagań, regułami (kod + test), wynikiem pytania badawczego (1 × 200, 49 × 409 w 40 uruchomieniach z `-race`), zmianami względem zgłoszenia i diagramami C4 w Mermaid; README: demo w 5 poleceniach (`create-user.sh` + `ci-gate.sh`) i linki do dokumentów.
 - **2026-12-20** (gałąź `Rules`, sesja 4; plan zakładał samą dokumentację): przegląd kodu (`/code-review high`) ostatniego PR i sesji 1–2. Poprawki: `ci-gate.sh` ponawia 502/503/504 i pomija `.terraform/`; treść ponad 1 MiB = 400 z jasnym komunikatem; rejestracja daje rolę `viewer` (wcześniej `analyst`: każdy mógł zeskanować puste repozytorium i „rozwiązać” cudze znaleziska), prawo do skanu nadaje administrator (`scripts/create-user.sh`, używany w CI i demo); zdarzenia do findings do 32 MiB, scanning odrzuca skan, którego zdarzenie by się nie zmieściło (wcześniej relay odrzucał je na stałe); triage nie cofa `last_seen` (`GREATEST`, test na store odtworzył wyścig); skrót bcrypt dla nieznanego loginu liczony przy starcie; gateway tylko na `127.0.0.1`. Katalog 20 reguł zamiast 4 (pliki według obszaru AWS, każda reguła z testem + i −, `examples/catalog`). Bruno: 57 żądań, 77 testów. Dokumentacja przeszła do sesji 5.
 - **2026-12-20** (gałąź `PolicyAndMCP`, sesja 3 planu): `findings` dostaje `GET /internal/scans/{id}/summary` (czy skan przetworzony, czy zastąpiony, liczby znalezisk wg statusu i severity; spójność bez transakcji dzięki kolejności odczytów). Moduł `policy` (bez bazy): `Thresholds.Evaluate` w domenie, port `Findings` + adapter REST (503, gdy findings nie odpowiada), `GET /gates/{scanId}` przez gateway, uprawnienie `gates:read`. Decyzje: `acknowledged` blokuje bramkę, progi 0/0, skan zastąpiony = FAIL „scan again” (najpierw PASS według stanu po nowszym; zmienione po przeglądzie kodu, bo przepuszczało commit na podstawie cudzego skanu). MCP w `findings` (`mcpapi`, oficjalne Go SDK, bezstanowy Streamable HTTP pod `/findings/mcp`, tylko POST). Kontrakty OpenAPI (`api/*.yaml`) walidowane przy każdej odpowiedzi w testach integracyjnych + test zgodności tras (złapał `/findings/mcp` wystawione dla wszystkich metod). `scripts/ci-gate.sh` + `examples/` + zadanie `e2e` w GitHub Actions (skan → FAIL, poprawka → PASS). Bruno: foldery Gates i MCP (56 żądań, 76 testów). Przegląd kodu (`/code-review high`): 6 znalezisk, wszystkie poprawione (klucz idempotencji z commitem i uruchomieniem, kod 2 dla błędów skryptu, duże repozytoria przez stdin, ponowienia w e2e, GET/DELETE `/findings/mcp` = 405, zastąpiony skan = FAIL).
 - **2026-12-20** (gałąź `Improvements`): porządki po przeglądzie: wspólne `platform/postgres.DB` (transakcje, migracje) dla store'ów auth, findings i scanning; wspólny klient testów `test/integration/apitest`; relay outboxa rezerwuje zdarzenia z dzierżawą 5 min i wysyła poza transakcją (test: relay padnięty w trakcie wysyłki, zdarzenie dochodzi po dzierżawie). Decyzja: `Severity` celowo osobno w scanning i findings.
