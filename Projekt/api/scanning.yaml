@@ -99,7 +99,27 @@ components:
             properties:
               rule_id:
                 type: string
-                enum: [S3_PUBLIC_ACL, SG_OPEN_TO_WORLD, RDS_PUBLICLY_ACCESSIBLE, EBS_UNENCRYPTED]
+                enum:
+                  - S3_PUBLIC_ACL
+                  - S3_PUBLIC_ACCESS_BLOCK_DISABLED
+                  - S3_VERSIONING_DISABLED
+                  - SG_OPEN_TO_WORLD
+                  - SUBNET_PUBLIC_IP_ON_LAUNCH
+                  - LB_PLAIN_HTTP
+                  - LB_OUTDATED_TLS
+                  - CLOUDFRONT_ALLOWS_HTTP
+                  - RDS_PUBLICLY_ACCESSIBLE
+                  - RDS_HARDCODED_PASSWORD
+                  - RDS_UNENCRYPTED
+                  - RDS_NO_BACKUP
+                  - EBS_UNENCRYPTED
+                  - EC2_IMDSV1
+                  - EC2_PUBLIC_IP
+                  - EKS_PUBLIC_ENDPOINT
+                  - IAM_ADMIN_POLICY
+                  - LAMBDA_URL_NO_AUTH
+                  - KMS_KEY_ROTATION_DISABLED
+                  - CLOUDTRAIL_LOG_VALIDATION_DISABLED
               severity: { $ref: "common.yaml#/components/schemas/Severity" }
               file: { type: string }
               line: { type: integer }

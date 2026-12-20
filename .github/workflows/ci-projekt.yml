@@ -75,12 +75,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: make up
-      - name: Register the scanner user
-        # The images have no healthcheck, so `make up` returns once containers run: retry until auth answers.
-        run: |
-          curl -fsS --retry 30 --retry-delay 1 --retry-all-errors \
-            http://localhost:8080/auth/register -H 'Content-Type: application/json' \
-            -d "{\"login\":\"$SCANNER_LOGIN\",\"password\":\"$SCANNER_PASSWORD\"}"
+      - name: Create the scanner user with role ci
+        # The images have no healthcheck, so `make up` returns once containers run: the script retries until auth answers.
+        run: scripts/create-user.sh "$SCANNER_LOGIN" "$SCANNER_PASSWORD" ci
       - name: Insecure Terraform fails the gate
         run: |
           code=0

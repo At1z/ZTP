@@ -99,13 +99,15 @@ func (s *Store) CreateFinding(ctx context.Context, f *domain.Finding) error {
 }
 
 // UpdateFinding saves the state of a finding if nobody changed it since it was loaded.
+// last_seen never moves back: a scan changes it without raising the version, so a triage loaded
+// before that scan still matches the version and would otherwise write the older time back.
 func (s *Store) UpdateFinding(ctx context.Context, f *domain.Finding) error {
 	st := f.State()
 	risk := acceptanceColumns(st.Acceptance)
 	tag, err := s.db.Exec(ctx, `
 		UPDATE findings.findings
 		SET status = $1, risk_reason = $2, risk_until = $3, risk_accepted_by = $4, risk_accepted_at = $5,
-		    last_seen = $6, version = $7
+		    last_seen = GREATEST(last_seen, $6), version = $7
 		WHERE id = $8 AND version = $9`,
 		string(st.Status), risk.reason, risk.until, risk.by, risk.at, st.LastSeen, st.Version,
 		f.ID, f.StoredVersion())

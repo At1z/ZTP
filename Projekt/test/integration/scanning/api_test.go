@@ -2,10 +2,15 @@
 package scanning_test
 
 import (
+	"fmt"
 	"net/http"
 	"os"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
+
+	"iacscanner/internal/scanning/domain"
 
 	"iacscanner/test/integration/apitest"
 	"iacscanner/test/integration/testdb"
@@ -63,6 +68,54 @@ func TestScanOfSecureRepositoryHasNoViolations(t *testing.T) {
 	}
 	if a.count(t, "outbox") != 1 {
 		t.Error("a clean scan must also send ScanCompleted, so findings resolves fixed problems")
+	}
+}
+
+// examples/catalog breaks every rule of the catalog once, with the real parser in between.
+func TestScanOfCatalogExampleReportsEveryRuleOnce(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t, unreachable(t))
+	content, err := os.ReadFile("../../../examples/catalog/main.tf")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s := scanOf(t, a.startScan(t, &ciBot, newKey(), request(file{Path: "main.tf", Content: string(content)})).
+		Expect(t, http.StatusCreated))
+
+	var got, want []string
+	for _, v := range s.Violations {
+		got = append(got, v.RuleID)
+	}
+	for _, rule := range domain.DefaultRules() {
+		want = append(want, rule.ID())
+	}
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("rules reported = %s\nwant each once  = %s", strings.Join(got, " "), strings.Join(want, " "))
+	}
+}
+
+// One violation repeats the file path, so a 1 MiB request can make an event too large for findings.
+// Such a scan is refused before anything is saved: the relay could never deliver it.
+func TestScanWhoseEventFindingsCannotTakeIsRefusedAndNotSaved(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t, unreachable(t))
+	var tf strings.Builder
+	for i := range 20000 {
+		fmt.Fprintf(&tf, "resource \"aws_ebs_volume\" \"v%d\" {}\n", i)
+	}
+	path := strings.Repeat("deep/", 400) + "main.tf"
+
+	resp := a.startScan(t, &ciBot, newKey(), request(file{Path: path, Content: tf.String()}))
+
+	resp.Expect(t, http.StatusBadRequest)
+	if !strings.Contains(string(resp.Body), "too many to deliver") {
+		t.Errorf("body = %s, want the reason", resp.Body)
+	}
+	if scans, events := a.count(t, "scans"), a.count(t, "outbox"); scans != 0 || events != 0 {
+		t.Errorf("saved %d scans and %d events, want none", scans, events)
 	}
 }
 

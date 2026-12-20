@@ -143,6 +143,7 @@ paths:
   /internal/events:
     post:
       summary: Receive a ScanCompleted event (from scanning, inside the Docker network only).
+      description: The body may be up to 32 MiB; a larger one is answered with 400.
       security: []
       requestBody:
         required: true

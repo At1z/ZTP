@@ -91,7 +91,7 @@ func TestNewScanRunsEveryRuleOnEveryResource(t *testing.T) {
 			Type: "aws_s3_bucket", Name: "logs", File: "main.tf", Line: 5,
 			Body: domain.Body{Attributes: attrs{"acl": domain.String("public-read")}},
 		},
-		{Type: "aws_instance", Name: "web", File: "main.tf", Line: 9},
+		{Type: "aws_vpc", Name: "main", File: "main.tf", Line: 9},
 	}
 
 	scan := domain.NewScan("scan-1", "acme/infra", 2, resources, domain.DefaultRules(), scannedAt)

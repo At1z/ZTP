@@ -15,8 +15,9 @@ const (
 	PermissionManageIAM = "iam:manage"
 	// RoleAdmin is given to the administrator created at first start.
 	RoleAdmin = "admin"
-	// RoleDefault is given to every newly registered user.
-	RoleDefault = "analyst"
+	// RoleDefault is given to every newly registered user: read-only, because a scan of any
+	// repository resolves its findings. An administrator gives analyst, approver or ci.
+	RoleDefault = "viewer"
 )
 
 // Rule violations.

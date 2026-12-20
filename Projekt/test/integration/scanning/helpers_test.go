@@ -22,7 +22,8 @@ var (
 
 const repo = "acme/infra"
 
-// Terraform with exactly one violation of each rule.
+// Terraform with one violation of S3_PUBLIC_ACL, SG_OPEN_TO_WORLD and RDS_PUBLICLY_ACCESSIBLE each,
+// and a value the scanner cannot compute.
 const insecureTerraform = `
 resource "aws_s3_bucket" "logs" {
   acl = "public-read"
@@ -36,6 +37,7 @@ resource "aws_security_group" "web" {
 
 resource "aws_db_instance" "main" {
   publicly_accessible = true
+  storage_encrypted   = true
 }
 
 resource "aws_ebs_volume" "data" {

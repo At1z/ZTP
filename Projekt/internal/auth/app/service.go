@@ -21,8 +21,10 @@ type Service struct {
 	tokens TokenIssuer
 }
 
-// NewService creates the auth use cases.
+// NewService creates the auth use cases. It computes the dummy hash now, so the first login with an
+// unknown name is not slower than later ones.
 func NewService(store Store, tokens TokenIssuer) *Service {
+	dummyHash()
 	return &Service{store: store, tokens: tokens}
 }
 

@@ -58,12 +58,13 @@ Podgląd: dowolny edytor OpenAPI, np. `docker run --rm -p 8081:8080 -e SWAGGER_J
 
 ## Jak przetestować system od zera
 
-1. Start i konto (rola `analyst` może skanować i robić triage):
+1. Start i konto. Rejestracja daje tylko odczyt (rola `viewer`), więc rolę `analyst` (skan i triage) nadaje
+   administrator; [scripts/create-user.sh](scripts/create-user.sh) robi oba kroki:
 
    ```sh
    make up
    G=http://localhost:8080
-   curl -s -X POST $G/auth/register -d '{"login":"tester","password":"tester-password"}'
+   scripts/create-user.sh tester tester-password analyst
    TOKEN=$(curl -s -X POST $G/auth/login -d '{"login":"tester","password":"tester-password"}' | jq -r .access_token)
    ```
 
@@ -164,6 +165,7 @@ test/integration/      testy integracyjne
 api/                   kontrakty OpenAPI modułów
 bruno/                 kolekcja żądań
 scripts/ci-gate.sh     skan + czekanie na bramkę, tak jak w pipeline
+scripts/create-user.sh konto z rolą (rejestracja + nadanie roli przez administratora)
 examples/              przykładowy Terraform: insecure (FAIL) i secure (PASS)
 ```
 
