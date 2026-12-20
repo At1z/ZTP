@@ -21,13 +21,13 @@ func TestScanReportsViolationsOfTerraformFiles(t *testing.T) {
 	resp := a.startScan(t, &ciBot, newKey(), request(
 		file{Path: "main.tf", Content: insecureTerraform},
 		file{Path: "modules/disk/main.tf", Content: secureTerraform},
-	)).expect(t, http.StatusCreated)
+	)).Expect(t, http.StatusCreated)
 
-	s := resp.scan(t)
+	s := scanOf(t, resp)
 	if s.ID == "" || s.Repository != repo || s.Files != 2 || s.Resources != 5 {
 		t.Errorf("scan = %+v, want 2 files and 5 resources of %s", s, repo)
 	}
-	if loc := resp.header.Get("Location"); loc != "/scans/"+s.ID {
+	if loc := resp.Header.Get("Location"); loc != "/scans/"+s.ID {
 		t.Errorf("Location = %q, want /scans/%s", loc, s.ID)
 	}
 	want := []violation{
@@ -51,8 +51,8 @@ func TestScanOfSecureRepositoryHasNoViolations(t *testing.T) {
 	t.Parallel()
 	a := newAPI(t, unreachable(t))
 
-	s := a.startScan(t, &ciBot, newKey(), request(file{Path: "main.tf", Content: secureTerraform})).
-		expect(t, http.StatusCreated).scan(t)
+	s := scanOf(t, a.startScan(t, &ciBot, newKey(), request(file{Path: "main.tf", Content: secureTerraform})).
+		Expect(t, http.StatusCreated))
 
 	if len(s.Violations) != 0 {
 		t.Errorf("violations = %+v, want none", s.Violations)
@@ -67,7 +67,7 @@ func TestScanSavesScanAndEventTogether(t *testing.T) {
 	a := newAPI(t, unreachable(t))
 
 	a.startScan(t, &ciBot, newKey(), request(file{Path: "main.tf", Content: insecureTerraform})).
-		expect(t, http.StatusCreated)
+		Expect(t, http.StatusCreated)
 
 	if scans, violations, events := a.count(t, "scans"), a.count(t, "violations"), a.count(t, "outbox"); scans != 1 || violations != 3 || events != 1 {
 		t.Errorf("saved %d scans, %d violations, %d events; want 1, 3, 1", scans, violations, events)
@@ -88,7 +88,7 @@ func TestInvalidScanRequestIsBadRequestAndSavesNothing(t *testing.T) {
 		"unsupported file": request(file{Path: "deployment.yaml", Content: "kind: Pod"}),
 	} {
 		t.Run(name, func(t *testing.T) {
-			a.startScan(t, &ciBot, newKey(), body).expect(t, http.StatusBadRequest)
+			a.startScan(t, &ciBot, newKey(), body).Expect(t, http.StatusBadRequest)
 		})
 	}
 	if a.count(t, "scans") != 0 || a.count(t, "outbox") != 0 || a.count(t, "idempotency_keys") != 0 {
@@ -100,7 +100,7 @@ func TestScanRequiresIdempotencyKey(t *testing.T) {
 	t.Parallel()
 	a := newAPI(t, unreachable(t))
 
-	a.startScan(t, &ciBot, "", request(file{Path: "main.tf"})).expect(t, http.StatusBadRequest)
+	a.startScan(t, &ciBot, "", request(file{Path: "main.tf"})).Expect(t, http.StatusBadRequest)
 }
 
 func TestStartingScanNeedsPermission(t *testing.T) {
@@ -108,8 +108,8 @@ func TestStartingScanNeedsPermission(t *testing.T) {
 	a := newAPI(t, unreachable(t))
 	body := request(file{Path: "main.tf"})
 
-	a.startScan(t, nil, newKey(), body).expect(t, http.StatusUnauthorized)
-	a.startScan(t, &reader, newKey(), body).expect(t, http.StatusForbidden)
+	a.startScan(t, nil, newKey(), body).Expect(t, http.StatusUnauthorized)
+	a.startScan(t, &reader, newKey(), body).Expect(t, http.StatusForbidden)
 }
 
 // --- idempotency ---
@@ -120,15 +120,15 @@ func TestRetriedScanWithSameKeyReturnsFirstScan(t *testing.T) {
 	key := newKey()
 	body := request(file{Path: "main.tf", Content: insecureTerraform})
 
-	first := a.startScan(t, &ciBot, key, body).expect(t, http.StatusCreated)
-	retry := a.startScan(t, &ciBot, key, body).expect(t, http.StatusCreated)
+	first := a.startScan(t, &ciBot, key, body).Expect(t, http.StatusCreated)
+	retry := a.startScan(t, &ciBot, key, body).Expect(t, http.StatusCreated)
 
-	if first.scan(t).ID != retry.scan(t).ID {
-		t.Errorf("retry returned scan %s, want %s", retry.scan(t).ID, first.scan(t).ID)
+	if scanOf(t, first).ID != scanOf(t, retry).ID {
+		t.Errorf("retry returned scan %s, want %s", scanOf(t, retry).ID, scanOf(t, first).ID)
 	}
-	if first.header.Get("Idempotent-Replayed") != "" || retry.header.Get("Idempotent-Replayed") != "true" {
+	if first.Header.Get("Idempotent-Replayed") != "" || retry.Header.Get("Idempotent-Replayed") != "true" {
 		t.Errorf("Idempotent-Replayed: first %q, retry %q; want only the retry marked",
-			first.header.Get("Idempotent-Replayed"), retry.header.Get("Idempotent-Replayed"))
+			first.Header.Get("Idempotent-Replayed"), retry.Header.Get("Idempotent-Replayed"))
 	}
 	if a.count(t, "scans") != 1 || a.count(t, "outbox") != 1 {
 		t.Error("the retry started a second scan")
@@ -140,8 +140,8 @@ func TestSameKeyWithOtherFilesIsConflict(t *testing.T) {
 	a := newAPI(t, unreachable(t))
 	key := newKey()
 
-	a.startScan(t, &ciBot, key, request(file{Path: "main.tf", Content: insecureTerraform})).expect(t, http.StatusCreated)
-	a.startScan(t, &ciBot, key, request(file{Path: "main.tf", Content: secureTerraform})).expect(t, http.StatusConflict)
+	a.startScan(t, &ciBot, key, request(file{Path: "main.tf", Content: insecureTerraform})).Expect(t, http.StatusCreated)
+	a.startScan(t, &ciBot, key, request(file{Path: "main.tf", Content: secureTerraform})).Expect(t, http.StatusConflict)
 
 	if a.count(t, "scans") != 1 {
 		t.Error("the conflicting request started a scan")
@@ -153,8 +153,8 @@ func TestKeysOfDifferentCallersDoNotClash(t *testing.T) {
 	a := newAPI(t, unreachable(t))
 	body := request(file{Path: "main.tf", Content: secureTerraform})
 
-	first := a.startScan(t, &ciBot, "build-42", body).expect(t, http.StatusCreated).scan(t)
-	second := a.startScan(t, &analyst, "build-42", body).expect(t, http.StatusCreated).scan(t)
+	first := scanOf(t, a.startScan(t, &ciBot, "build-42", body).Expect(t, http.StatusCreated))
+	second := scanOf(t, a.startScan(t, &analyst, "build-42", body).Expect(t, http.StatusCreated))
 
 	if first.ID == second.ID {
 		t.Error("another caller with the same key got the first caller's scan")
@@ -175,9 +175,9 @@ func TestConcurrentRetriesStartOneScan(t *testing.T) {
 	}
 	wg.Wait()
 
-	first := responses[0].expect(t, http.StatusCreated).scan(t).ID
+	first := scanOf(t, responses[0].Expect(t, http.StatusCreated)).ID
 	for i, resp := range responses {
-		if id := resp.expect(t, http.StatusCreated).scan(t).ID; id != first {
+		if id := scanOf(t, resp.Expect(t, http.StatusCreated)).ID; id != first {
 			t.Errorf("request %d got scan %s, want %s", i, id, first)
 		}
 	}
@@ -191,10 +191,10 @@ func TestConcurrentRetriesStartOneScan(t *testing.T) {
 func TestGetScanReturnsSavedScan(t *testing.T) {
 	t.Parallel()
 	a := newAPI(t, unreachable(t))
-	started := a.startScan(t, &ciBot, newKey(), request(file{Path: "main.tf", Content: insecureTerraform})).
-		expect(t, http.StatusCreated).scan(t)
+	started := scanOf(t, a.startScan(t, &ciBot, newKey(), request(file{Path: "main.tf", Content: insecureTerraform})).
+		Expect(t, http.StatusCreated))
 
-	got := a.call(t, http.MethodGet, "/scans/"+started.ID, nil, &ciBot, nil).expect(t, http.StatusOK).scan(t)
+	got := scanOf(t, a.call(t, http.MethodGet, "/scans/"+started.ID, nil, &ciBot, nil).Expect(t, http.StatusOK))
 
 	if got.ID != started.ID || got.Files != 1 || got.Resources != 4 || len(got.Violations) != 3 {
 		t.Fatalf("got %+v, want the started scan", got)
@@ -210,8 +210,8 @@ func TestGetScanErrors(t *testing.T) {
 	t.Parallel()
 	a := newAPI(t, unreachable(t))
 
-	a.call(t, http.MethodGet, "/scans/not-a-uuid", nil, &ciBot, nil).expect(t, http.StatusBadRequest)
-	a.call(t, http.MethodGet, "/scans/0b6b2c4e-7d6a-4a8e-9a39-3f2f1e0c9d11", nil, &ciBot, nil).expect(t, http.StatusNotFound)
-	a.call(t, http.MethodGet, "/scans/0b6b2c4e-7d6a-4a8e-9a39-3f2f1e0c9d11", nil, nil, nil).expect(t, http.StatusUnauthorized)
-	a.call(t, http.MethodGet, "/scans/0b6b2c4e-7d6a-4a8e-9a39-3f2f1e0c9d11", nil, &reader, nil).expect(t, http.StatusForbidden)
+	a.call(t, http.MethodGet, "/scans/not-a-uuid", nil, &ciBot, nil).Expect(t, http.StatusBadRequest)
+	a.call(t, http.MethodGet, "/scans/0b6b2c4e-7d6a-4a8e-9a39-3f2f1e0c9d11", nil, &ciBot, nil).Expect(t, http.StatusNotFound)
+	a.call(t, http.MethodGet, "/scans/0b6b2c4e-7d6a-4a8e-9a39-3f2f1e0c9d11", nil, nil, nil).Expect(t, http.StatusUnauthorized)
+	a.call(t, http.MethodGet, "/scans/0b6b2c4e-7d6a-4a8e-9a39-3f2f1e0c9d11", nil, &reader, nil).Expect(t, http.StatusForbidden)
 }

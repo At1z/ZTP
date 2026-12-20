@@ -154,10 +154,10 @@ func TestInvalidEventIsRejected(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ev := api.scanEvent(v("S3_PUBLIC_READ", "HIGH", "aws_s3_bucket.logs"))
 			mutate(&ev)
-			api.call(t, http.MethodPost, "/internal/events", ev, nil, nil).expect(t, http.StatusBadRequest)
+			api.call(t, http.MethodPost, "/internal/events", ev, nil, nil).Expect(t, http.StatusBadRequest)
 		})
 	}
-	api.call(t, http.MethodPost, "/internal/events", rawBody(`{"event_id":`), nil, nil).expect(t, http.StatusBadRequest)
+	api.call(t, http.MethodPost, "/internal/events", rawBody(`{"event_id":`), nil, nil).Expect(t, http.StatusBadRequest)
 
 	if list := api.list(t, ""); len(list) != 0 {
 		t.Errorf("findings = %d, want 0", len(list))
@@ -175,7 +175,7 @@ func TestListFiltersByRepositoryStatusAndSeverity(t *testing.T) {
 	other.Repository = "acme/other"
 	api.deliver(t, other)
 	high := api.list(t, "?repository="+repo+"&severity=HIGH")[0]
-	api.triage(t, high.ID, high.Version, status("acknowledged"), analyst).expect(t, http.StatusOK)
+	api.triage(t, high.ID, high.Version, status("acknowledged"), analyst).Expect(t, http.StatusOK)
 
 	for query, want := range map[string]int{
 		"":                                   4,
@@ -191,7 +191,7 @@ func TestListFiltersByRepositoryStatusAndSeverity(t *testing.T) {
 		}
 	}
 	for _, query := range []string{"?status=closed", "?severity=high"} {
-		api.call(t, http.MethodGet, "/findings"+query, nil, &analyst, nil).expect(t, http.StatusBadRequest)
+		api.call(t, http.MethodGet, "/findings"+query, nil, &analyst, nil).Expect(t, http.StatusBadRequest)
 	}
 }
 
@@ -201,13 +201,13 @@ func TestGetFindingReturnsVersionAsETag(t *testing.T) {
 	api.deliver(t, api.scanEvent(v("R1", "HIGH", "a.one")))
 	id := api.only(t).ID
 
-	resp := api.call(t, http.MethodGet, findingPath(id), nil, &analyst, nil).expect(t, http.StatusOK)
+	resp := api.call(t, http.MethodGet, findingPath(id), nil, &analyst, nil).Expect(t, http.StatusOK)
 
-	if resp.header.Get("ETag") != `"1"` {
-		t.Errorf("ETag = %q, want \"1\"", resp.header.Get("ETag"))
+	if resp.Header.Get("ETag") != `"1"` {
+		t.Errorf("ETag = %q, want \"1\"", resp.Header.Get("ETag"))
 	}
-	api.call(t, http.MethodGet, "/findings/999", nil, &analyst, nil).expect(t, http.StatusNotFound)
-	api.call(t, http.MethodGet, "/findings/abc", nil, &analyst, nil).expect(t, http.StatusBadRequest)
+	api.call(t, http.MethodGet, "/findings/999", nil, &analyst, nil).Expect(t, http.StatusNotFound)
+	api.call(t, http.MethodGet, "/findings/abc", nil, &analyst, nil).Expect(t, http.StatusBadRequest)
 }
 
 // --- permissions ---
@@ -218,10 +218,10 @@ func TestFindingsRequirePermissions(t *testing.T) {
 	api.deliver(t, api.scanEvent(v("R1", "HIGH", "a.one")))
 	id := api.only(t).ID
 
-	api.call(t, http.MethodGet, "/findings", nil, nil, nil).expect(t, http.StatusUnauthorized)
-	api.call(t, http.MethodGet, "/findings", nil, &ciBot, nil).expect(t, http.StatusForbidden)
-	api.call(t, http.MethodGet, findingPath(id), nil, &ciBot, nil).expect(t, http.StatusForbidden)
-	api.triage(t, id, 1, status("acknowledged"), reader).expect(t, http.StatusForbidden)
+	api.call(t, http.MethodGet, "/findings", nil, nil, nil).Expect(t, http.StatusUnauthorized)
+	api.call(t, http.MethodGet, "/findings", nil, &ciBot, nil).Expect(t, http.StatusForbidden)
+	api.call(t, http.MethodGet, findingPath(id), nil, &ciBot, nil).Expect(t, http.StatusForbidden)
+	api.triage(t, id, 1, status("acknowledged"), reader).Expect(t, http.StatusForbidden)
 }
 
 // --- triage ---
@@ -232,12 +232,12 @@ func TestAnalystAcknowledgesFinding(t *testing.T) {
 	api.deliver(t, api.scanEvent(v("R1", "HIGH", "a.one")))
 	id := api.only(t).ID
 
-	resp := api.triage(t, id, 1, status("acknowledged"), analyst).expect(t, http.StatusOK)
+	resp := api.triage(t, id, 1, status("acknowledged"), analyst).Expect(t, http.StatusOK)
 
 	var f finding
-	resp.decode(t, &f)
-	if f.Status != "acknowledged" || f.Version != 2 || resp.header.Get("ETag") != `"2"` {
-		t.Errorf("finding = %+v, ETag %q; want acknowledged, version 2", f, resp.header.Get("ETag"))
+	resp.Decode(t, &f)
+	if f.Status != "acknowledged" || f.Version != 2 || resp.Header.Get("ETag") != `"2"` {
+		t.Errorf("finding = %+v, ETag %q; want acknowledged, version 2", f, resp.Header.Get("ETag"))
 	}
 	if stored := api.get(t, id); stored.Status != "acknowledged" || stored.Version != 2 {
 		t.Errorf("stored finding = %+v", stored)
@@ -251,14 +251,14 @@ func TestAnalystAcceptsAndRevokesRisk(t *testing.T) {
 	id := api.only(t).ID
 	until := api.clock.Now().Add(30 * 24 * time.Hour)
 
-	api.triage(t, id, 1, acceptRisk("behind VPN", until), analyst).expect(t, http.StatusOK)
+	api.triage(t, id, 1, acceptRisk("behind VPN", until), analyst).Expect(t, http.StatusOK)
 	f := api.get(t, id)
 	if f.Status != "accepted_risk" || f.RiskAcceptance == nil || f.RiskAcceptance.Reason != "behind VPN" ||
 		!f.RiskAcceptance.Until.Equal(until) || f.RiskAcceptance.AcceptedBy != analyst.UserID {
 		t.Fatalf("after acceptance: %+v", f)
 	}
 
-	api.triage(t, id, 2, status("open"), analyst).expect(t, http.StatusOK)
+	api.triage(t, id, 2, status("open"), analyst).Expect(t, http.StatusOK)
 	if f := api.get(t, id); f.Status != "open" || f.RiskAcceptance != nil || f.Version != 3 {
 		t.Errorf("after revoking: %+v", f)
 	}
@@ -271,8 +271,8 @@ func TestCriticalRiskIsAcceptedOnlyByApprover(t *testing.T) {
 	id := api.only(t).ID
 	accept := acceptRisk("temporary exception", api.clock.Now().Add(time.Hour))
 
-	api.triage(t, id, 1, accept, analyst).expect(t, http.StatusUnprocessableEntity)
-	api.triage(t, id, 1, accept, approver).expect(t, http.StatusOK)
+	api.triage(t, id, 1, accept, analyst).Expect(t, http.StatusUnprocessableEntity)
+	api.triage(t, id, 1, accept, approver).Expect(t, http.StatusOK)
 }
 
 func TestTriageErrorKinds(t *testing.T) {
@@ -299,15 +299,15 @@ func TestTriageErrorKinds(t *testing.T) {
 		"acceptance in the past": {1, acceptRisk("r", past), http.StatusUnprocessableEntity},
 	} {
 		t.Run(name, func(t *testing.T) {
-			api.triage(t, id, tc.version, tc.body, analyst).expect(t, tc.want)
+			api.triage(t, id, tc.version, tc.body, analyst).Expect(t, tc.want)
 		})
 	}
 
 	path := findingPath(id) + "/status"
-	api.call(t, http.MethodPatch, path, status("acknowledged"), &analyst, nil).expect(t, http.StatusBadRequest)
+	api.call(t, http.MethodPatch, path, status("acknowledged"), &analyst, nil).Expect(t, http.StatusBadRequest)
 	api.call(t, http.MethodPatch, path, status("acknowledged"), &analyst, http.Header{"If-Match": {"abc"}}).
-		expect(t, http.StatusBadRequest)
-	api.triage(t, 999, 1, status("acknowledged"), analyst).expect(t, http.StatusNotFound)
+		Expect(t, http.StatusBadRequest)
+	api.triage(t, 999, 1, status("acknowledged"), analyst).Expect(t, http.StatusNotFound)
 
 	if f := api.get(t, id); f.Status != "open" || f.Version != 1 {
 		t.Errorf("finding changed by rejected requests: %+v", f)
@@ -334,7 +334,7 @@ func TestFiftyConcurrentTriagesSaveExactlyOne(t *testing.T) {
 		}
 		wg.Go(func() {
 			<-start
-			statuses <- api.triage(t, id, 1, body, caller).status
+			statuses <- api.triage(t, id, 1, body, caller).Status
 		})
 	}
 	close(start)
@@ -363,7 +363,7 @@ func TestExpiredRiskAcceptanceCountsAsOpenUntilNextScanSavesIt(t *testing.T) {
 	api.deliver(t, api.scanEvent(problem))
 	id := api.only(t).ID
 	api.triage(t, id, 1, acceptRisk("short exception", api.clock.Now().Add(time.Hour)), analyst).
-		expect(t, http.StatusOK)
+		Expect(t, http.StatusOK)
 
 	api.clock.Advance(2 * time.Hour)
 

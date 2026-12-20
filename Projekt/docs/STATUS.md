@@ -1,6 +1,6 @@
 # Stan prac
 
-Ostatnia aktualizacja: 2026-12-20, gałąź `Scan-Module`.
+Ostatnia aktualizacja: 2026-12-20, gałąź `Improvements`.
 
 ## Zrobione
 
@@ -26,10 +26,13 @@ Ostatnia aktualizacja: 2026-12-20, gałąź `Scan-Module`.
       `SG_OPEN_TO_WORLD` HIGH, `RDS_PUBLICLY_ACCESSIBLE` HIGH, `EBS_UNENCRYPTED` MEDIUM), `Scan` z naruszeniami
       w stałej kolejności; `POST /scans` z `Idempotency-Key` (ta sama treść = pierwszy skan, inna = 409),
       `GET /scans/{id}`; skan, naruszenia, klucz i zdarzenie w jednej transakcji; relay outboxa w procesie
-      scanning (co najmniej raz, ponowienia 1 s → 1 min, 400 = odrzucone na stałe, `FOR UPDATE SKIP LOCKED`).
+      scanning (co najmniej raz, ponowienia 1 s → 1 min, 400 = odrzucone na stałe, rezerwacja zdarzeń z dzierżawą 5 min).
 - [x] Testy scanning: unit (każda reguła + i −, parser, skan, idempotentność, relay), integracyjne (każdy
       przypadek użycia, 20 równoległych powtórek = 1 skan, zdarzenie czeka przy awarii findings i dochodzi
       później, dwa relaye nie wysyłają tego samego), end-to-end przez gateway: skan → znaleziska.
+- [x] Porządki (gałąź `Improvements`): wspólne `platform/postgres.DB` z `InTx` zamiast 3 kopii w store'ach,
+      wspólny klient testów kontraktu `test/integration/apitest` zamiast 4 kopii (te same 65 testów),
+      relay z dzierżawą zamiast transakcji trwającej przez wysyłkę HTTP (test padniętego relaya).
 - [x] Bruno: folder `3 Scans`, findings dostaje skany przez `POST /scans`; `make findings-port` usunięty.
       Cała kolekcja przechodzi w CLI (41 żądań, 55 testów).
 
@@ -59,6 +62,9 @@ Ostatnia aktualizacja: 2026-12-20, gałąź `Scan-Module`.
 | `Idempotency-Key` w obrębie użytkownika, hash treści niezależny od kolejności plików            | klucze różnych klientów się nie zderzają; ta sama treść w innej kolejności to ta sama prośba              |
 | Klucz zajmowany przed zapisem skanu, FK `DEFERRABLE INITIALLY DEFERRED`                         | równoległa powtórka czeka na unikalnym kluczu i dostaje pierwszy skan zamiast drugiego                    |
 | Relay jako gorutyna w scanning, nie osobna usługa                                               | prościej; `FOR UPDATE SKIP LOCKED` pozwala uruchomić kilka instancji bez podwójnej wysyłki                |
+| Relay rezerwuje zdarzenia z dzierżawą (5 min) i wysyła poza transakcją                          | wolny findings nie trzyma połączeń i blokad; cena: zdarzenie padniętego relaya czeka do końca dzierżawy   |
+| `Severity` osobno w scanning i findings, bez wspólnego pakietu                                  | każdy moduł ma własny model; wspólny jest tylko kontrakt zdarzenia (tekst `"HIGH"`), nie typ w Go         |
+| Wspólne `platform/postgres.DB` (transakcje) i `test/integration/apitest` (klient testów)        | ten sam kod był w 3 store'ach i 4 pakietach testów (DRY); moduły dalej nie importują się nawzajem         |
 | Czasy outboxa z zegara serwisu, nie `now()` bazy                                                | relay porównuje je z zegarem serwisu; przy rozjechanych zegarach zdarzenie czekało bez powodu (test)      |
 | Skan bez naruszeń też wysyła `ScanCompleted`                                                    | tylko tak findings rozwiązuje naprawione problemy                                                         |
 

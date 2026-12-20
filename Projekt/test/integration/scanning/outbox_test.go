@@ -77,7 +77,7 @@ func TestScanEventCreatesFindings(t *testing.T) {
 	a := newAPI(t, findings.URL)
 
 	a.startScan(t, &ciBot, newKey(), request(file{Path: "main.tf", Content: insecureTerraform})).
-		expect(t, http.StatusCreated)
+		Expect(t, http.StatusCreated)
 	if n := a.DeliverPending(t); n != 1 {
 		t.Fatalf("relay tried %d events, want 1", n)
 	}
@@ -105,11 +105,11 @@ func TestFixedProblemIsResolvedByNextScan(t *testing.T) {
 	a := newAPI(t, findings.URL)
 
 	a.startScan(t, &ciBot, newKey(), request(file{Path: "main.tf", Content: insecureTerraform})).
-		expect(t, http.StatusCreated)
+		Expect(t, http.StatusCreated)
 	a.DeliverPending(t)
 	a.Clock.Advance(time.Minute) // the next scan is newer
 	a.startScan(t, &ciBot, newKey(), request(file{Path: "main.tf", Content: secureTerraform})).
-		expect(t, http.StatusCreated)
+		Expect(t, http.StatusCreated)
 	a.DeliverPending(t)
 
 	for _, f := range findingsOf(t, findings.URL) {
@@ -126,7 +126,7 @@ func TestEventWaitsWhileFindingsIsDownAndArrivesLater(t *testing.T) {
 	a := newAPI(t, linkURL)
 
 	a.startScan(t, &ciBot, newKey(), request(file{Path: "main.tf", Content: insecureTerraform})).
-		expect(t, http.StatusCreated)
+		Expect(t, http.StatusCreated)
 	a.DeliverPending(t)
 
 	if rows := a.outbox(t); len(rows) != 1 || rows[0].delivered || rows[0].attempts != 1 {
@@ -156,7 +156,7 @@ func TestEventRejectedByFindingsIsNotRetried(t *testing.T) {
 	t.Cleanup(rejecting.Close)
 	a := newAPI(t, rejecting.URL)
 
-	a.startScan(t, &ciBot, newKey(), request(file{Path: "main.tf"})).expect(t, http.StatusCreated)
+	a.startScan(t, &ciBot, newKey(), request(file{Path: "main.tf"})).Expect(t, http.StatusCreated)
 	a.DeliverPending(t)
 	a.Clock.Advance(time.Hour)
 
@@ -165,6 +165,43 @@ func TestEventRejectedByFindingsIsNotRetried(t *testing.T) {
 	}
 	if rows := a.outbox(t); len(rows) != 1 || !rows[0].rejected || rows[0].delivered {
 		t.Errorf("outbox = %+v, want the event rejected", rows)
+	}
+}
+
+// crashingPublisher stops the relay in the middle of a delivery, as a killed process would:
+// the event is claimed but never marked.
+type crashingPublisher struct{ stop context.CancelFunc }
+
+func (p crashingPublisher) Publish(ctx context.Context, _ app.OutboxEvent) error {
+	p.stop()
+	return ctx.Err()
+}
+
+func TestEventOfCrashedRelayIsDeliveredAfterLease(t *testing.T) {
+	t.Parallel()
+	findings := findingsserver.Start(t)
+	a := newAPI(t, findings.URL)
+	a.startScan(t, &ciBot, newKey(), request(file{Path: "main.tf", Content: insecureTerraform})).
+		Expect(t, http.StatusCreated)
+
+	ctx, stop := context.WithCancel(context.Background())
+	if _, err := a.NewRelay(crashingPublisher{stop: stop}).DeliverPending(ctx); err == nil {
+		t.Fatal("the crashed relay reported no error")
+	}
+	if rows := a.outbox(t); rows[0].delivered || rows[0].attempts != 0 {
+		t.Fatalf("outbox = %+v, want the event still pending and unmarked", rows)
+	}
+
+	a.Clock.Advance(app.ClaimLease - time.Second)
+	if a.DeliverPending(t) != 0 {
+		t.Error("another relay took the event while it was still claimed")
+	}
+	a.Clock.Advance(time.Second)
+	if a.DeliverPending(t) != 1 {
+		t.Fatal("the event was not delivered after the lease")
+	}
+	if got := findingsOf(t, findings.URL); len(got) != 3 {
+		t.Errorf("findings = %+v, want 3", got)
 	}
 }
 
@@ -187,7 +224,7 @@ func TestTwoRelaysNeverSendTheSameEvent(t *testing.T) {
 	a := newAPI(t, unreachable(t))
 	const scans = 10
 	for range scans {
-		a.startScan(t, &ciBot, newKey(), request(file{Path: "main.tf"})).expect(t, http.StatusCreated)
+		a.startScan(t, &ciBot, newKey(), request(file{Path: "main.tf"})).Expect(t, http.StatusCreated)
 	}
 	pub := &countingPublisher{count: map[string]int{}}
 

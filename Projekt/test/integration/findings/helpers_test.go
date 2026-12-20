@@ -1,10 +1,7 @@
 package findings_test
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"strconv"
 	"sync/atomic"
@@ -12,6 +9,7 @@ import (
 	"time"
 
 	"iacscanner/internal/platform/identity"
+	"iacscanner/test/integration/apitest"
 	"iacscanner/test/integration/findingsserver"
 )
 
@@ -36,63 +34,15 @@ func newAPI(t *testing.T) *api {
 	return &api{url: srv.URL, clock: srv.Clock}
 }
 
-// rawBody is sent as is, e.g. to test malformed JSON.
-type rawBody string
-
-type response struct {
-	status int
-	header http.Header
-	body   []byte
-}
-
-func (r response) expect(t *testing.T, status int) response {
-	t.Helper()
-	if r.status != status {
-		t.Fatalf("status = %d, want %d; body: %s", r.status, status, r.body)
-	}
-	return r
-}
-
-func (r response) decode(t *testing.T, v any) {
-	t.Helper()
-	if err := json.Unmarshal(r.body, v); err != nil {
-		t.Fatalf("decode %s: %v", r.body, err)
-	}
-}
+type (
+	rawBody  = apitest.RawBody
+	response = apitest.Response
+)
 
 // call sends a request; a non-nil caller is passed in identity headers, as the gateway does.
 func (a *api) call(t *testing.T, method, path string, body any, caller *identity.Identity, header http.Header) response {
 	t.Helper()
-	var reader io.Reader
-	if raw, ok := body.(rawBody); ok {
-		reader = bytes.NewReader([]byte(raw))
-	} else if body != nil {
-		b, err := json.Marshal(body)
-		if err != nil {
-			t.Fatal(err)
-		}
-		reader = bytes.NewReader(b)
-	}
-	req, err := http.NewRequest(method, a.url+path, reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for k, v := range header {
-		req.Header[k] = v
-	}
-	if caller != nil {
-		caller.WriteHeaders(req.Header)
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	b, err := io.ReadAll(resp.Body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return response{status: resp.StatusCode, header: resp.Header, body: b}
+	return apitest.Call(t, a.url, method, path, body, caller, header)
 }
 
 // --- events ---
@@ -142,7 +92,7 @@ func (a *api) deliver(t *testing.T, ev event) string {
 	var body struct {
 		Outcome string `json:"outcome"`
 	}
-	a.call(t, http.MethodPost, "/internal/events", ev, nil, nil).expect(t, http.StatusOK).decode(t, &body)
+	a.call(t, http.MethodPost, "/internal/events", ev, nil, nil).Expect(t, http.StatusOK).Decode(t, &body)
 	return body.Outcome
 }
 
@@ -171,14 +121,14 @@ type finding struct {
 func (a *api) list(t *testing.T, query string) []finding {
 	t.Helper()
 	var list []finding
-	a.call(t, http.MethodGet, "/findings"+query, nil, &analyst, nil).expect(t, http.StatusOK).decode(t, &list)
+	a.call(t, http.MethodGet, "/findings"+query, nil, &analyst, nil).Expect(t, http.StatusOK).Decode(t, &list)
 	return list
 }
 
 func (a *api) get(t *testing.T, id int64) finding {
 	t.Helper()
 	var f finding
-	a.call(t, http.MethodGet, findingPath(id), nil, &analyst, nil).expect(t, http.StatusOK).decode(t, &f)
+	a.call(t, http.MethodGet, findingPath(id), nil, &analyst, nil).Expect(t, http.StatusOK).Decode(t, &f)
 	return f
 }
 

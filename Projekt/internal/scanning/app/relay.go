@@ -21,6 +21,10 @@ func NewRelay(store Store, publisher Publisher, now func() time.Time) *Relay {
 	return &Relay{store: store, publisher: publisher, now: now, batchSize: 20}
 }
 
+// ClaimLease is how long a relay holds the events it took. It covers a whole batch
+// (each delivery times out after 10 s); after it a dead relay's events are delivered again.
+const ClaimLease = 5 * time.Minute
+
 // Retry delays grow with every failed delivery, up to maxRetryDelay.
 const (
 	firstRetryDelay = time.Second
@@ -59,23 +63,21 @@ func (r *Relay) Run(ctx context.Context, interval time.Duration) {
 }
 
 // DeliverPending tries once to deliver a batch of due events and returns how many it tried.
-// Several relays may run at once: each takes different events.
+// Events are claimed in one short statement and sent outside any transaction, so a slow
+// receiver holds no database connection or lock. Several relays may run at once:
+// each claims different events.
 func (r *Relay) DeliverPending(ctx context.Context) (int, error) {
-	var tried int
-	err := r.store.InTx(ctx, func(st Store) error {
-		events, err := st.PendingEvents(ctx, r.now(), r.batchSize)
-		if err != nil {
-			return err
+	now := r.now()
+	events, err := r.store.ClaimPendingEvents(ctx, now, now.Add(ClaimLease), r.batchSize)
+	if err != nil {
+		return 0, err
+	}
+	for _, ev := range events {
+		if err := r.deliver(ctx, r.store, ev); err != nil {
+			return len(events), err
 		}
-		tried = len(events)
-		for _, ev := range events {
-			if err := r.deliver(ctx, st, ev); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	return tried, err
+	}
+	return len(events), nil
 }
 
 func (r *Relay) deliver(ctx context.Context, st Store, ev OutboxEvent) error {

@@ -19,15 +19,16 @@ type outbox struct {
 	delivered []string
 	rejected  []string
 	retries   map[string]time.Time
+
+	claimedUntil time.Time
 }
 
 func newOutbox(events ...app.OutboxEvent) *outbox {
 	return &outbox{pending: events, retries: map[string]time.Time{}}
 }
 
-func (o *outbox) InTx(_ context.Context, fn func(app.Store) error) error { return fn(o) }
-
-func (o *outbox) PendingEvents(_ context.Context, _ time.Time, limit int) ([]app.OutboxEvent, error) {
+func (o *outbox) ClaimPendingEvents(_ context.Context, _, until time.Time, limit int) ([]app.OutboxEvent, error) {
+	o.claimedUntil = until
 	return o.pending[:min(limit, len(o.pending))], nil
 }
 
@@ -104,6 +105,16 @@ func TestOneFailedEventDoesNotStopOthers(t *testing.T) {
 
 	if len(store.delivered) != 1 || store.delivered[0] != "e2" {
 		t.Errorf("delivered %v, want [e2]", store.delivered)
+	}
+}
+
+func TestRelayClaimsEventsForTheLease(t *testing.T) {
+	store := newOutbox(app.OutboxEvent{ID: "e1"})
+
+	deliver(t, store, publisher{})
+
+	if !store.claimedUntil.Equal(now.Add(app.ClaimLease)) {
+		t.Errorf("claimed until %v, want %v", store.claimedUntil, now.Add(app.ClaimLease))
 	}
 }
 

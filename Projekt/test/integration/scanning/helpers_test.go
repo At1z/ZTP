@@ -1,17 +1,15 @@
 package scanning_test
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
 
 	"iacscanner/internal/platform/identity"
+	"iacscanner/test/integration/apitest"
 	"iacscanner/test/integration/scanningserver"
 )
 
@@ -80,29 +78,15 @@ type scan struct {
 	Violations []violation `json:"violations"`
 }
 
-// rawBody is sent as is, e.g. to test malformed JSON.
-type rawBody string
+type (
+	rawBody  = apitest.RawBody
+	response = apitest.Response
+)
 
-type response struct {
-	status int
-	header http.Header
-	body   []byte
-}
-
-func (r response) expect(t *testing.T, status int) response {
-	t.Helper()
-	if r.status != status {
-		t.Fatalf("status = %d, want %d; body: %s", r.status, status, r.body)
-	}
-	return r
-}
-
-func (r response) scan(t *testing.T) scan {
+func scanOf(t *testing.T, r response) scan {
 	t.Helper()
 	var s scan
-	if err := json.Unmarshal(r.body, &s); err != nil {
-		t.Fatalf("decode %s: %v", r.body, err)
-	}
+	r.Decode(t, &s)
 	return s
 }
 
@@ -133,36 +117,7 @@ func (a *api) startScan(t *testing.T, caller *identity.Identity, key string, bod
 
 func (a *api) call(t *testing.T, method, path string, body any, caller *identity.Identity, header http.Header) response {
 	t.Helper()
-	var reader io.Reader
-	if raw, ok := body.(rawBody); ok {
-		reader = bytes.NewReader([]byte(raw))
-	} else if body != nil {
-		b, err := json.Marshal(body)
-		if err != nil {
-			t.Fatal(err)
-		}
-		reader = bytes.NewReader(b)
-	}
-	req, err := http.NewRequest(method, a.URL+path, reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for k, v := range header {
-		req.Header[k] = v
-	}
-	if caller != nil {
-		caller.WriteHeaders(req.Header)
-	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer resp.Body.Close()
-	b, err := io.ReadAll(resp.Body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return response{status: resp.StatusCode, header: resp.Header, body: b}
+	return apitest.Call(t, a.URL, method, path, body, caller, header)
 }
 
 // count returns the number of rows in a table of the scanning schema.

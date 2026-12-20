@@ -71,6 +71,8 @@ Nie mapuj kodów HTTP ręcznie w handlerach. Nieznany błąd to 500 bez szczegó
 - Migracje: nowy plik `NNN_opis.sql` w `internal/<moduł>/postgres/migrations/`, uruchamiany przez
   `postgres.Migrate`. **Nigdy nie edytuj migracji, która już została zastosowana.**
 - Zapytania z jawnym schematem (`auth.users`).
+- Store modułu trzyma `platform/postgres.DB` (pula albo transakcja) i woła `db.InTx`; nie pisz własnego
+  `querier` ani `pgx.BeginFunc`. Migracje: `postgres.EmbeddedMigrations(migrationFiles)`.
 
 ## Testy
 
@@ -85,7 +87,9 @@ test/integration/<ścieżka jak w internal>/   prawdziwy PostgreSQL (testcontain
 - **Każda reguła domenowa:** test pozytywny i negatywny (unit).
 - **Każdy przypadek użycia:** test integracyjny przez HTTP (kontrakt) na prawdziwej bazie.
 - Integracyjne: `TestMain` woła `testdb.Main(m)`, a każdy test dostaje własną bazę przez `testdb.NewPool(t)`
-  i może mieć `t.Parallel()`. Auth na potrzeby testów startuje `test/integration/authserver`.
+  i może mieć `t.Parallel()`. Moduły na potrzeby testów startują `test/integration/<moduł>server`.
+- Żądania HTTP w testach kontraktu idą przez `test/integration/apitest` (`Call`, `Response.Expect`, `Decode`);
+  pakiet testów ma tylko krótki wrapper `call` ze swoją sygnaturą.
 - Nazwy testów opisują zachowanie: `TestLastAdministratorCannotLoseIAMPermission`.
 
 Każdy nowy lub zmieniony endpoint uzupełniamy też w kolekcji Bruno (`bruno/<n> <Moduł>/`): żądanie z testami
