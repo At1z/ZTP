@@ -1,0 +1,13 @@
+ŚWIADOMIE POZA ZAKRESEM
+
+- Interfejs użytkownika: brak frontendu, tylko REST i MCP.
+- Powiadomienia: e-mail, Slack itp. o nowych znaleziskach.
+- Pełna analiza Terraform: zmienne, moduły, terraform plan. Inne formaty (Kubernetes, CloudFormation).
+- Zarządzanie politykami: osobne progi dla repozytoriów i ich edycja (jedna polityka w konfiguracji).
+- Raporty, statystyki i historia trendów.
+- Automatyczne naprawy i sugestie poprawek w kodzie.
+- Unieważnianie tokenów przed wygaśnięciem (wylogowanie, czarna lista) i refresh tokeny: token żyje 10 minut, zmiana ról działa od następnego logowania.
+- Zmiana i reset hasła, usuwanie kont, limit prób logowania.
+- Findings: paginacja listy, historia zmian statusu (audyt), zmiana severity znaleziska po zmianie reguły (zostaje z pierwszego wykrycia).
+- Findings: uwierzytelnianie wywołań /internal między modułami (chroni je tylko sieć Dockera, gateway ich nie wystawia).
+- HTTPS i zarządzanie sekretami: lokalnie HTTP i domyślne wartości w docker-compose (do nadpisania w .env).
