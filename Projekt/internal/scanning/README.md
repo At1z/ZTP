@@ -96,7 +96,7 @@ a [test/unit/contract](../../test/unit/contract/routes_test.go) pilnuje, że opi
 
 Skan: `{id, repository, scanned_at, files, resources, violations: [{rule_id, severity, file, line, resource, message}]}`.
 
-Błędy: 400 (brak klucza, zły JSON, treść ponad 1 MiB, brak plików, powtórzona ścieżka, błąd składni z plikiem i linią, nieobsługiwany
+Błędy: 400 (brak klucza, zły JSON, treść ponad 1 MiB, zdarzenie dla findings ponad 32 MiB, brak plików, powtórzona ścieżka, błąd składni z plikiem i linią, nieobsługiwany
 plik, id nie jest UUID), 401, 403, 404 (brak skanu), 409 (klucz użyty dla innej treści).
 
 ## Dane (schemat `scanning`)

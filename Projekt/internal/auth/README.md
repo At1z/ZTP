@@ -18,21 +18,25 @@ logowania (token żyje 10 minut).
 
 ## Role
 
-| Rola                              | Uprawnienia                                                                                |
-| --------------------------------- | ------------------------------------------------------------------------------------------ |
-| `admin`                           | `iam:manage` (tylko zarządzanie dostępem)                                                  |
-| `analyst` (każdy nowy użytkownik) | `scans:create`, `scans:read`, `findings:read`, `findings:triage`, `gates:read`             |
-| `approver`                        | `scans:read`, `findings:read`, `findings:triage`, `findings:accept-critical`, `gates:read` |
-| `ci`                              | `scans:create`, `scans:read`, `gates:read`                                                 |
+| Rola                             | Uprawnienia                                                                                |
+| -------------------------------- | ------------------------------------------------------------------------------------------ |
+| `admin`                          | `iam:manage` (tylko zarządzanie dostępem)                                                  |
+| `viewer` (każdy nowy użytkownik) | `scans:read`, `findings:read`, `gates:read`                                                |
+| `analyst`                        | `scans:create`, `scans:read`, `findings:read`, `findings:triage`, `gates:read`             |
+| `approver`                       | `scans:read`, `findings:read`, `findings:triage`, `findings:accept-critical`, `gates:read` |
+| `ci`                             | `scans:create`, `scans:read`, `gates:read`                                                 |
 
 Wbudowane role i uprawnienia tworzy [migracja](postgres/migrations/); późniejsze zmiany idą przez API.
 Administrator powstaje przy pierwszym starcie z `ADMIN_LOGIN` / `ADMIN_PASSWORD` (lokalnie `admin` / `admin-password`).
+Rejestracja daje tylko odczyt: skan dowolnego repozytorium rozwiązuje jego znaleziska, więc prawo do skanu
+(`analyst`, `ci`) nadaje administrator (`PUT /auth/roles/{role}/users/{id}`, albo
+[scripts/create-user.sh](../../scripts/create-user.sh)).
 
 ## Reguły
 
 - Zawsze zostaje co najmniej jeden użytkownik z `iam:manage` (422). Zmiany IAM idą pod
   `pg_advisory_xact_lock`, więc dwa równoległe odebrania nie zostawią systemu bez administratora.
-- Roli `analyst` nie da się usunąć (422), bo dostaje ją każdy nowy użytkownik.
+- Roli `viewer` nie da się usunąć (422), bo dostaje ją każdy nowy użytkownik.
 - Nieznany login i złe hasło dają ten sam komunikat (401).
 - Login: 3–32 znaki, małe litery, cyfry, `.`, `_`, `-`; hasło: 8–72 bajty (bcrypt).
 
@@ -45,7 +49,7 @@ a [test/unit/contract](../../test/unit/contract/routes_test.go) pilnuje, że opi
 
 | Metoda i ścieżka                                            | Uprawnienie  | Opis                                                    |
 | ----------------------------------------------------------- | ------------ | ------------------------------------------------------- |
-| `POST /auth/register` `{login, password}`                   | publiczne    | konto z rolą `analyst`                                  |
+| `POST /auth/register` `{login, password}`                   | publiczne    | konto z rolą `viewer`                                   |
 | `POST /auth/login` `{login, password}`                      | publiczne    | `{access_token, token_type: "Bearer", expires_in: 600}` |
 | `GET /auth/users`                                           | `iam:manage` | użytkownicy z rolami                                    |
 | `GET`, `POST /auth/roles`                                   | `iam:manage` | lista ról z uprawnieniami / nowa rola `{name}`          |

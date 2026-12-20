@@ -119,7 +119,9 @@ Kontrakt zdarzenia, które wysyła [scanning](../scanning/README.md):
 ```
 
 Odpowiedź 200 `{"outcome": "applied" | "duplicate" | "superseded"}`: każde 200 znaczy „przyjęte, nie ponawiaj”.
-400 znaczy, że zdarzenie jest złe i ponawianie nic nie da. Całe przyjęcie idzie w jednej transakcji pod blokadą
+400 znaczy, że zdarzenie jest złe i ponawianie nic nie da. Zdarzenie może mieć do 32 MiB (`MaxEventBytes`), więcej
+niż żądanie skanu (1 MiB), bo każde naruszenie powtarza ścieżkę pliku i komunikat; scanning odrzuca skan, którego
+zdarzenie by się nie zmieściło. Całe przyjęcie idzie w jednej transakcji pod blokadą
 repozytorium (`pg_advisory_xact_lock`), więc dwa skany tego samego repozytorium nie tworzą duplikatów.
 
 ### Podsumowanie skanu dla bramki
