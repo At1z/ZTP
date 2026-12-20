@@ -5,8 +5,8 @@
 #
 # Env: GATEWAY (default http://localhost:8080), SCANNER_LOGIN, SCANNER_PASSWORD (a user with
 # scans:create and gates:read, e.g. any registered analyst), GATE_TIMEOUT seconds (default 60),
-# IDEMPOTENCY_KEY (default: hash of the repository, the files and the commit, so a retried step of the
-# same pipeline does not scan twice, but a later commit with the same files is scanned again).
+# IDEMPOTENCY_KEY (default: hash of the repository, the files, the commit and the pipeline run, so a retried
+# request does not scan twice, but a later commit or a re-run of the pipeline scans again).
 # Exit code: 0 PASS, 1 FAIL, 2 error or timeout. Only a FAIL verdict gives 1.
 set -euo pipefail
 trap 'exit 2' ERR # any failing command is an error, never a FAIL verdict
@@ -37,8 +37,9 @@ token=$(curl -fsS "$gateway/auth/login" -H 'Content-Type: application/json' \
 [ "$(jq length "$work/files.json")" -gt 0 ] || fail "no .tf files in $dir"
 jq -n --arg r "$repository" --slurpfile f "$work/files.json" '{repository: $r, files: $f[0]}' >"$work/body.json"
 
-commit=${GITHUB_SHA:-$(git -C "$dir" rev-parse HEAD 2>/dev/null || date +%s%N)}
-key=${IDEMPOTENCY_KEY:-$({ echo "$commit"; cat "$work/body.json"; } | sha256sum | cut -c1-32)}
+# A re-run must scan again: replaying an old scan would give a superseded scan, which fails the gate.
+run=${GITHUB_SHA:-$(git -C "$dir" rev-parse HEAD 2>/dev/null || echo local)}:${GITHUB_RUN_ID:-$(date +%s%N)}:${GITHUB_RUN_ATTEMPT:-1}
+key=${IDEMPOTENCY_KEY:-$({ echo "$run"; cat "$work/body.json"; } | sha256sum | cut -c1-32)}
 
 curl -fsS "$gateway/scans" -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
   -H "Idempotency-Key: $key" --data-binary "@$work/body.json" >"$work/scan.json" || fail "scan was rejected"
