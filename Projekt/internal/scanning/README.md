@@ -64,6 +64,9 @@ Nowy format IaC (np. Kubernetes YAML) to nowa implementacja `Parser`; reguły i 
 
 ## API
 
+Kontrakt: [api/scanning.yaml](../../api/scanning.yaml) (OpenAPI 3.0). Testy integracyjne sprawdzają z nim każdą odpowiedź,
+a [test/unit/contract](../../test/unit/contract/routes_test.go) pilnuje, że opisuje dokładnie trasy z `router.go`.
+
 | Metoda i ścieżka                                                           | Uprawnienie    | Odpowiedź                                                           |
 | -------------------------------------------------------------------------- | -------------- | ------------------------------------------------------------------- |
 | `POST /scans` + `Idempotency-Key` `{repository, files: [{path, content}]}` | `scans:create` | 201 ze skanem i `Location`; powtórka: + `Idempotent-Replayed: true` |

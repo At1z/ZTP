@@ -52,6 +52,9 @@ i funkcją `Reconcile` ([domain/scan.go](domain/scan.go)); serwis tylko wczytuje
 
 ## API
 
+Kontrakt: [api/findings.yaml](../../api/findings.yaml) (OpenAPI 3.0). Testy integracyjne sprawdzają z nim każdą odpowiedź,
+a [test/unit/contract](../../test/unit/contract/routes_test.go) pilnuje, że opisuje dokładnie trasy z `router.go`.
+
 | Metoda i ścieżka                                                                   | Uprawnienie       | Opis                                            |
 | ---------------------------------------------------------------------------------- | ----------------- | ----------------------------------------------- |
 | `GET /findings?repository=&status=&severity=`                                      | `findings:read`   | lista; wygasła akceptacja liczy się jako `open` |

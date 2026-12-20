@@ -36,6 +36,9 @@ Reguły: [domain/gate.go](domain/gate.go) (`Thresholds.Evaluate`, `ScanState.Unr
 
 ## API
 
+Kontrakt: [api/policy.yaml](../../api/policy.yaml) (OpenAPI 3.0). Testy integracyjne sprawdzają z nim każdą odpowiedź,
+a [test/unit/contract](../../test/unit/contract/routes_test.go) pilnuje, że opisuje dokładnie trasy z `router.go`.
+
 | Metoda i ścieżka      | Uprawnienie  | Opis                     |
 | --------------------- | ------------ | ------------------------ |
 | `GET /gates/{scanId}` | `gates:read` | werdykt bramki dla skanu |

@@ -26,7 +26,7 @@ Stan prac, decyzje i kolejne kroki: @docs/STATUS.md.
 
 ## Architektura
 
-Moduły: `gateway`, `auth`, `findings` (rdzeń), `scanning` (gotowe), `policy`.
+Moduły: `gateway`, `auth`, `findings` (rdzeń, REST i MCP), `scanning`, `policy` (bez bazy).
 
 ```
 cmd/<usługa>/main.go        start usługi: konfiguracja z env i złożenie zależności
@@ -34,7 +34,7 @@ internal/<moduł>/
   domain/                   model i reguły; bez pgx, chi, net/http
   app/                      przypadki użycia + porty (interfejsy, np. Store)
   postgres/                 adapter bazy + migrations/*.sql
-  httpapi/                  adapter REST
+  httpapi/                  adapter REST (findings ma też mcpapi/: adapter MCP)
 internal/platform/          wspólna infrastruktura (bez logiki domenowej)
 ```
 
@@ -67,7 +67,7 @@ Nie mapuj kodów HTTP ręcznie w handlerach. Nieznany błąd to 500 bez szczegó
 
 ### Baza
 
-- Jeden PostgreSQL, osobny schemat na moduł (`auth`, `scanning`, `findings`).
+- Jeden PostgreSQL, osobny schemat na moduł (`auth`, `scanning`, `findings`); policy nie ma bazy.
 - Migracje: nowy plik `NNN_opis.sql` w `internal/<moduł>/postgres/migrations/`, uruchamiany przez
   `postgres.Migrate`. **Nigdy nie edytuj migracji, która już została zastosowana.**
 - Zapytania z jawnym schematem (`auth.users`).
@@ -92,6 +92,10 @@ test/integration/<ścieżka jak w internal>/   prawdziwy PostgreSQL (testcontain
   pakiet testów ma tylko krótki wrapper `call` ze swoją sygnaturą.
 - Nazwy testów opisują zachowanie: `TestLastAdministratorCannotLoseIAMPermission`.
 
+**Kontrakt:** każdy nowy lub zmieniony endpoint (trasa, kod statusu, pole odpowiedzi) zmieniamy też
+w `api/<moduł>.yaml`. Pakiet testów integracyjnych modułu woła w `TestMain` `apitest.UseContract("<moduł>", ...)`,
+więc każda odpowiedź jest sprawdzana z kontraktem, a `test/unit/contract` porównuje kontrakt z trasami routera.
+
 Każdy nowy lub zmieniony endpoint uzupełniamy też w kolekcji Bruno (`bruno/<n> <Moduł>/`): żądanie z testami
 statusu i treści, tak żeby Runner przechodził cały scenariusz od góry do dołu.
 
@@ -109,4 +113,5 @@ make                         # lista wszystkich komend
 - Formatowanie: `.editorconfig` (LF, taby w Go, 2 spacje w YAML/MD/JSON), Go przez `golangci-lint fmt`,
   Markdown, YAML i JSON przez Prettier. Pilnuje tego pre-commit (`../.pre-commit-config.yaml`).
 - Nie wyłączaj linterów; `//nolint` tylko konkretny i z uzasadnieniem.
-- CI: `.github/workflows/ci-projekt.yml` puszcza lint, unit i integration przy PR i pushu na `main`.
+- CI: `.github/workflows/ci-projekt.yml` puszcza lint, unit, integration, build i e2e (system w Dockerze
+  i `scripts/ci-gate.sh`) przy PR i pushu na `main`.

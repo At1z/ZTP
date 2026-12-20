@@ -42,6 +42,20 @@ Analityk / CI ──REST──► gateway ──► auth          (konta, role, 
 
 Moduły nie importują się nawzajem i nie czytają cudzych schematów; dostępne są tylko z sieci Dockera.
 
+## Kontrakty
+
+Każdy moduł ma kontrakt OpenAPI w [api/](api/) (`auth`, `scanning`, `findings`, `policy`; wspólne błędy
+w `common.yaml`). Kontrakt jest sprawdzany na dwa sposoby:
+
+- **każda odpowiedź w testach integracyjnych** przechodzi walidację z kontraktem (`apitest.UseContract`):
+  nieopisany endpoint, nieopisany kod statusu albo treść niezgodna ze schematem (np. zmieniona nazwa pola,
+  bo schematy nie dopuszczają nieznanych pól) wywala test,
+- **test zgodności tras** ([test/unit/contract](test/unit/contract/routes_test.go)): kontrakt opisuje dokładnie
+  te trasy, które serwują routery modułów, ani jednej więcej czy mniej.
+
+Podgląd: dowolny edytor OpenAPI, np. `docker run --rm -p 8081:8080 -e SWAGGER_JSON=/api/findings.yaml
+-v "$PWD/api":/api swaggerapi/swagger-ui` i `http://localhost:8081`.
+
 ## Jak przetestować system od zera
 
 1. Start i konto (rola `analyst` może skanować i robić triage):
@@ -147,6 +161,7 @@ internal/<moduł>/      domain (model i reguły), app (przypadki użycia, porty)
 internal/platform/     wspólna infrastruktura
 test/unit/             testy jednostkowe
 test/integration/      testy integracyjne
+api/                   kontrakty OpenAPI modułów
 bruno/                 kolekcja żądań
 scripts/ci-gate.sh     skan + czekanie na bramkę, tak jak w pipeline
 examples/              przykładowy Terraform: insecure (FAIL) i secure (PASS)

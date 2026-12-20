@@ -40,6 +40,9 @@ Reguły i walidacja: [domain/domain.go](domain/domain.go), przypadki użycia: [a
 
 ## API
 
+Kontrakt: [api/auth.yaml](../../api/auth.yaml) (OpenAPI 3.0). Testy integracyjne sprawdzają z nim każdą odpowiedź,
+a [test/unit/contract](../../test/unit/contract/routes_test.go) pilnuje, że opisuje dokładnie trasy z `router.go`.
+
 | Metoda i ścieżka                                            | Uprawnienie  | Opis                                                    |
 | ----------------------------------------------------------- | ------------ | ------------------------------------------------------- |
 | `POST /auth/register` `{login, password}`                   | publiczne    | konto z rolą `analyst`                                  |
