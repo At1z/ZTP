@@ -1,6 +1,6 @@
 # Stan prac
 
-Ostatnia aktualizacja: 2026-12-20, gałąź `Docs` (sesja 4 zamknięta na gałęzi `Rules`, sesja 5 w toku).
+Ostatnia aktualizacja: 2026-12-20, gałąź `Docs` (sesja 4 zmergowana jako #10, sesja 5 w toku).
 
 ## Zrobione
 
@@ -47,7 +47,8 @@ Ostatnia aktualizacja: 2026-12-20, gałąź `Docs` (sesja 4 zamknięta na gałę
 - [x] Testy: unit dla każdego werdyktu i granic progów; integracyjne policy na prawdziwym findings (także findings
       wyłączone); MCP prawdziwym klientem SDK (`test/integration/mcptest`), też przez gateway; end-to-end scenariusz CI
       przez gateway: skan → PENDING → FAIL → poprawka → PASS.
-- [x] CI: zadanie `e2e` (system w Dockerze, `scripts/ci-gate.sh` na `examples/insecure` → FAIL i `examples/secure` → PASS).
+- [x] CI: zadanie `e2e` (system w Dockerze, `scripts/ci-gate.sh` na `examples/insecure` → FAIL i `examples/secure` → PASS),
+      działa na GitHubie (od sesji 4 użytkownik z rolą `ci` przez `scripts/create-user.sh`).
 - [x] Bruno: foldery `6 Gates` i `7 MCP`, cała kolekcja przechodzi w CLI (56 żądań, 76 testów).
 - [x] Przegląd (`/code-review`) ostatniego PR: `ci-gate.sh` ponawia 502/503/504 i pomija `.terraform/`,
       treść ponad 1 MiB daje 400 z jasnym komunikatem.
@@ -182,7 +183,7 @@ Gotowe, gdy: wysłany skan tworzy znaleziska, a powtórka i awaria findings nicz
 
 Gotowe, gdy: pełny scenariusz CI działa: skan → bramka PENDING → PASS/FAIL.
 
-### Sesja 4: przegląd kodu, katalog reguł, poprawki ✅ (2026-12-20, gałąź `Rules`)
+### Sesja 4: przegląd kodu, katalog reguł, poprawki ✅ (2026-12-20, gałąź `Rules`, PR #10)
 
 Plan zakładał samą dokumentację; po przeglądzie (`/code-review`) sesja zamieniła się w rozbudowę skanera
 i poprawki, a dokumentacja przeszła do sesji 5.
@@ -212,8 +213,5 @@ Sesja 5: 2 ADR-y, sprawozdanie z diagramami C4, scenariusz demo w README (są ju
 - Na laptopie Go i `golangci-lint` są w `~/.local/go/bin` i `~/go/bin` (muszą być na PATH dla pre-commit).
 - `ignore/` jest od commitu `c96a320` w gicie (wcześniej poza nim): do decyzji, czy tak zostaje.
 - Prettier działa przez pre-commit (`pre-commit run prettier --files ...`).
-- Zadanie `e2e` w GitHub Actions jeszcze nie ruszyło na GitHubie (sprawdzone lokalnie: skrypt na żywym systemie);
-  od sesji 4 tworzy użytkownika przez `scripts/create-user.sh` (rola `ci`).
-- Gałąź `Rules` (sesja 4) jest tylko lokalnie; `Docs` stoi na niej.
 - Hooki pre-commit (`go mod tidy`, lint) widzą też nieśledzone pliki: przy dzieleniu pracy na commity trzeba
   odłożyć pliki z późniejszych commitów, a `go.mod` dodać w commicie, który pierwszy używa nowej zależności.
