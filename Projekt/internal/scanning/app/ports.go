@@ -20,10 +20,11 @@ type Parser interface {
 
 // OutboxEvent is an event waiting in the outbox to be delivered to another module.
 type OutboxEvent struct {
-	ID       string
-	Type     string
-	Payload  []byte // JSON
-	Attempts int    // failed deliveries so far
+	ID        string
+	Type      string
+	Payload   []byte    // JSON
+	CreatedAt time.Time // by the service clock; the event is due for delivery from then
+	Attempts  int       // failed deliveries so far
 }
 
 // Store persists scans and the outbox. A missing scan is reported as apperr.NotFound.

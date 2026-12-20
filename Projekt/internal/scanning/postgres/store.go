@@ -126,10 +126,12 @@ func (s *Store) Scan(ctx context.Context, id string) (domain.Scan, error) {
 	return scan, err
 }
 
-// AddToOutbox saves an event for the relay.
+// AddToOutbox saves an event for the relay, due at once. Times come from the service clock,
+// the same one the relay compares them with, not from the database clock.
 func (s *Store) AddToOutbox(ctx context.Context, ev app.OutboxEvent) error {
-	_, err := s.q.Exec(ctx, `INSERT INTO scanning.outbox (id, type, payload) VALUES ($1, $2, $3)`,
-		ev.ID, ev.Type, ev.Payload)
+	_, err := s.q.Exec(ctx, `
+		INSERT INTO scanning.outbox (id, type, payload, created_at, next_attempt_at) VALUES ($1, $2, $3, $4, $4)`,
+		ev.ID, ev.Type, ev.Payload, ev.CreatedAt)
 	return err
 }
 

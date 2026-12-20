@@ -50,5 +50,5 @@ func scanCompletedEvent(id string, scan domain.Scan) (OutboxEvent, error) {
 	if err != nil {
 		return OutboxEvent{}, err
 	}
-	return OutboxEvent{ID: id, Type: EventScanCompleted, Payload: payload}, nil
+	return OutboxEvent{ID: id, Type: EventScanCompleted, Payload: payload, CreatedAt: scan.ScannedAt}, nil
 }
