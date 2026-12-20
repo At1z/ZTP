@@ -34,7 +34,7 @@ func NewRouter(svc *app.Service, mcp http.Handler) http.Handler {
 	r.Route("/findings", func(r chi.Router) {
 		r.Get("/health", httpserver.Health)
 		if mcp != nil {
-			r.Handle("/mcp", mcp)
+			r.Post("/mcp", mcp.ServeHTTP) // stateless MCP: every call is one POST
 		}
 
 		r.With(identity.RequirePermission(permissionRead)).Get("/", h.listFindings)

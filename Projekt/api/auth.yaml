@@ -1,0 +1,245 @@
+openapi: 3.0.3
+info:
+  title: auth
+  version: 1.0.0
+  description: Accounts, login (JWT, 10 minutes) and role-based access control. See internal/auth/README.md.
+security:
+  - bearer: []
+paths:
+  /auth/health:
+    get:
+      security: []
+      responses:
+        "200": { $ref: "common.yaml#/components/responses/Health" }
+  /auth/register:
+    post:
+      summary: Create an account with the analyst role.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Credentials" }
+      responses:
+        "201":
+          description: Registered.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [id, login]
+                properties:
+                  id: { type: integer, format: int64 }
+                  login: { type: string }
+        "400": { $ref: "common.yaml#/components/responses/BadRequest" }
+        "409": { $ref: "common.yaml#/components/responses/Conflict" }
+  /auth/login:
+    post:
+      summary: Get an access token.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Credentials" }
+      responses:
+        "200":
+          description: Token with the caller's permissions.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [access_token, token_type, expires_in]
+                properties:
+                  access_token: { type: string }
+                  token_type: { type: string, enum: [Bearer] }
+                  expires_in: { type: integer, description: seconds }
+        "400": { $ref: "common.yaml#/components/responses/BadRequest" }
+        "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
+  /auth/users:
+    get:
+      summary: List users with their roles (iam:manage).
+      responses:
+        "200":
+          description: Users.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  additionalProperties: false
+                  required: [id, login, roles]
+                  properties:
+                    id: { type: integer, format: int64 }
+                    login: { type: string }
+                    roles: { type: array, items: { type: string } }
+        "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "common.yaml#/components/responses/Forbidden" }
+  /auth/roles:
+    get:
+      summary: List roles with their permissions (iam:manage).
+      responses:
+        "200":
+          description: Roles.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Role" }
+        "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "common.yaml#/components/responses/Forbidden" }
+    post:
+      summary: Create a role (iam:manage).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Name" }
+      responses:
+        "201":
+          description: Created, without permissions.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Role" }
+        "400": { $ref: "common.yaml#/components/responses/BadRequest" }
+        "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "common.yaml#/components/responses/Forbidden" }
+        "409": { $ref: "common.yaml#/components/responses/Conflict" }
+  /auth/roles/{role}:
+    parameters:
+      - $ref: "#/components/parameters/Role"
+    delete:
+      summary: Delete a role (iam:manage). The analyst role cannot be deleted.
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "common.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "common.yaml#/components/responses/NotFound" }
+        "422": { $ref: "common.yaml#/components/responses/RuleViolation" }
+  /auth/roles/{role}/permissions/{permission}:
+    parameters:
+      - $ref: "#/components/parameters/Role"
+      - $ref: "#/components/parameters/Permission"
+    put:
+      summary: Grant a permission to a role (iam:manage); granting again changes nothing.
+      responses:
+        "204": { description: Granted. }
+        "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "common.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "common.yaml#/components/responses/NotFound" }
+    delete:
+      summary: Revoke a permission from a role (iam:manage). The last iam:manage holder keeps it.
+      responses:
+        "204": { description: Revoked. }
+        "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "common.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "common.yaml#/components/responses/NotFound" }
+        "422": { $ref: "common.yaml#/components/responses/RuleViolation" }
+  /auth/roles/{role}/users/{userId}:
+    parameters:
+      - $ref: "#/components/parameters/Role"
+      - $ref: "#/components/parameters/UserId"
+    put:
+      summary: Give a role to a user (iam:manage).
+      responses:
+        "204": { description: Assigned. }
+        "400": { $ref: "common.yaml#/components/responses/BadRequest" }
+        "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "common.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "common.yaml#/components/responses/NotFound" }
+    delete:
+      summary: Take a role from a user (iam:manage). The last iam:manage holder keeps it.
+      responses:
+        "204": { description: Revoked. }
+        "400": { $ref: "common.yaml#/components/responses/BadRequest" }
+        "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "common.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "common.yaml#/components/responses/NotFound" }
+        "422": { $ref: "common.yaml#/components/responses/RuleViolation" }
+  /auth/permissions:
+    get:
+      summary: List permissions (iam:manage).
+      responses:
+        "200":
+          description: Permission names.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { type: string }
+        "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "common.yaml#/components/responses/Forbidden" }
+    post:
+      summary: Create a permission (iam:manage).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/Name" }
+      responses:
+        "201":
+          description: Created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Name" }
+        "400": { $ref: "common.yaml#/components/responses/BadRequest" }
+        "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "common.yaml#/components/responses/Forbidden" }
+        "409": { $ref: "common.yaml#/components/responses/Conflict" }
+  /auth/permissions/{permission}:
+    parameters:
+      - $ref: "#/components/parameters/Permission"
+    delete:
+      summary: Delete a permission (iam:manage). iam:manage cannot be deleted.
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "common.yaml#/components/responses/Unauthorized" }
+        "403": { $ref: "common.yaml#/components/responses/Forbidden" }
+        "404": { $ref: "common.yaml#/components/responses/NotFound" }
+        "422": { $ref: "common.yaml#/components/responses/RuleViolation" }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  parameters:
+    Role:
+      name: role
+      in: path
+      required: true
+      schema: { type: string }
+    Permission:
+      name: permission
+      in: path
+      required: true
+      schema: { type: string }
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema: { type: integer, format: int64, minimum: 1 }
+  schemas:
+    Credentials:
+      type: object
+      required: [login, password]
+      properties:
+        login:
+          {
+            type: string,
+            description: "3-32 characters: lowercase letters, digits, '.', '_' or '-'",
+          }
+        password: { type: string }
+    Name:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name: { type: string }
+    Role:
+      type: object
+      additionalProperties: false
+      required: [name, permissions]
+      properties:
+        name: { type: string }
+        permissions: { type: array, items: { type: string } }
