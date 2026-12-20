@@ -20,7 +20,8 @@ make check
 - **Docker**, uruchomiony i działający bez `sudo` (`docker ps` jako zwykły użytkownik, instalacja niżej),
 - **`make`** (na Linuxie i macOS zwykle jest; bez niego: `scripts/toolbox.sh`, wystarczy bash).
 
-Działa tak samo na Linuxie, macOS i Windows (przez WSL2), instalacja [niżej](#docker). Sprawdzone na Linuxie.
+**Najlepiej testować na Linuxie**: projekt powstawał i był sprawdzany na Ubuntu 24.04 LTS. Na macOS i Windows
+(przez WSL2) też się da, po krokach z sekcji [Docker](#docker) niżej.
 
 Nie trzeba instalować Go, golangci-lint, curl, jq, Node ani Bruno: ma je obraz
 [scripts/toolbox.Dockerfile](scripts/toolbox.Dockerfile), który [scripts/toolbox.sh](scripts/toolbox.sh) buduje sam.
@@ -51,7 +52,7 @@ Dowolna komenda w kontenerze: `scripts/toolbox.sh go test ./test/unit/scanning/.
 
 ### Docker
 
-**Linux** (sprawdzone): Docker Engine z Compose, <https://docs.docker.com/engine/install/>, potem praca bez `sudo`:
+**Linux** (zalecany, sprawdzone na Ubuntu 24.04 LTS): Docker Engine z Compose, <https://docs.docker.com/engine/install/>, potem praca bez `sudo`:
 
 ```sh
 sudo usermod -aG docker $USER   # wyloguj się i zaloguj ponownie
