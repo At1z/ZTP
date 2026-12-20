@@ -20,8 +20,7 @@ make check
 - **Docker**, uruchomiony i działający bez `sudo` (`docker ps` jako zwykły użytkownik, instalacja niżej),
 - **`make`** (na Linuxie i macOS zwykle jest; bez niego: `scripts/toolbox.sh`, wystarczy bash).
 
-Działa tak samo na Linuxie, macOS (Docker Desktop) i Windows (WSL2 z Docker Desktop albo Docker Engine;
-repozytorium w systemie plików WSL, np. `~/Repos`, nie na `C:`). Sprawdzone na Linuxie.
+Działa tak samo na Linuxie, macOS i Windows (przez WSL2), instalacja [niżej](#docker). Sprawdzone na Linuxie.
 
 Nie trzeba instalować Go, golangci-lint, curl, jq, Node ani Bruno: ma je obraz
 [scripts/toolbox.Dockerfile](scripts/toolbox.Dockerfile), który [scripts/toolbox.sh](scripts/toolbox.sh) buduje sam.
@@ -52,14 +51,28 @@ Dowolna komenda w kontenerze: `scripts/toolbox.sh go test ./test/unit/scanning/.
 
 ### Docker
 
-<https://docs.docker.com/engine/install/> (Windows, macOS: [Docker Desktop](https://docs.docker.com/desktop/)),
-potem praca bez `sudo`:
+**Linux** (sprawdzone): Docker Engine z Compose, <https://docs.docker.com/engine/install/>, potem praca bez `sudo`:
 
 ```sh
 sudo usermod -aG docker $USER   # wyloguj się i zaloguj ponownie
 docker ps                       # ma działać bez sudo
 sudo apt install make           # jeśli nie ma
 ```
+
+**macOS**: [Docker Desktop](https://docs.docker.com/desktop/setup/install/mac-install/), uruchomiony, i `make`
+(`xcode-select --install`, jeśli nie ma). Gniazda Dockera nie trzeba ustawiać: Docker Desktop sam podstawia je
+kontenerowi z narzędziami.
+
+**Windows**: tylko przez WSL2, z terminala Ubuntu (skrypty są w bashu, PowerShell i cmd nie zadziałają).
+
+1. W PowerShellu jako administrator: `wsl --install` (instaluje Ubuntu), restart.
+2. [Docker Desktop](https://docs.docker.com/desktop/setup/install/windows-install/) z backendem WSL2,
+   w Settings → Resources → WSL integration włączone Ubuntu (albo Docker Engine w Ubuntu, jak na Linuxie).
+3. W terminalu Ubuntu: `sudo apt install make git`, repozytorium sklonowane do systemu plików WSL
+   (np. `~/Repos`), **nie** na `/mnt/c/...` (wolne montowanie i złe uprawnienia plików).
+
+Na macOS i Windows `make check` nie był uruchamiany; gdy coś nie działa, najpewniej sieć (testcontainers
+łączy się przez `host.docker.internal`) albo dostęp do gniazda Dockera w kontenerze.
 
 ### Bez kontenera z narzędziami (`LOCAL=1`)
 
