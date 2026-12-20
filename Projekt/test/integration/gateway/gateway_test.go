@@ -14,9 +14,11 @@ import (
 
 	"iacscanner/internal/gateway"
 	"iacscanner/internal/platform/identity"
+	"iacscanner/internal/policy/domain"
 	"iacscanner/test/integration/apitest"
 	"iacscanner/test/integration/authserver"
 	"iacscanner/test/integration/findingsserver"
+	"iacscanner/test/integration/policyserver"
 	"iacscanner/test/integration/scanningserver"
 	"iacscanner/test/integration/testdb"
 )
@@ -131,6 +133,42 @@ func TestScanThroughGatewayCreatesFindings(t *testing.T) {
 	}
 }
 
+// The CI scenario: scan a commit, poll the gate until it decides, fix the code, scan again.
+func TestCIScanThenGateFailsAndPassesAfterFix(t *testing.T) {
+	t.Parallel()
+	gw := newGateway(t)
+	gw.call(t, http.MethodPost, "/auth/register", `{"login":"ci-bot","password":"ci-bot-password"}`, nil).
+		Expect(t, http.StatusCreated)
+	token := gw.login(t, "ci-bot", "ci-bot-password") // analyst: scans:create, gates:read
+
+	bad := gw.scan(t, token, "commit-1", `resource \"aws_db_instance\" \"main\" {\n  publicly_accessible = true\n}\n`)
+	if v := gw.verdict(t, token, bad); v != "PENDING" {
+		t.Fatalf("verdict before delivery = %s, want PENDING", v)
+	}
+	gw.scanning.DeliverPending(t)
+	if v := gw.verdict(t, token, bad); v != "FAIL" {
+		t.Fatalf("verdict with public RDS = %s, want FAIL", v)
+	}
+
+	fixed := gw.scan(t, token, "commit-2", `resource \"aws_db_instance\" \"main\" {\n  publicly_accessible = false\n}\n`)
+	if v := gw.verdict(t, token, fixed); v != "PENDING" {
+		t.Fatalf("verdict of fix before delivery = %s, want PENDING", v)
+	}
+	gw.scanning.DeliverPending(t)
+	if v := gw.verdict(t, token, fixed); v != "PASS" {
+		t.Errorf("verdict after fix = %s, want PASS", v)
+	}
+}
+
+func TestGateNeedsTokenAndPermission(t *testing.T) {
+	t.Parallel()
+	gw := newGateway(t)
+	admin := gw.login(t, authserver.AdminLogin, authserver.AdminPassword) // iam:manage only
+
+	gw.call(t, http.MethodGet, "/gates/s1", "", nil).Expect(t, http.StatusUnauthorized)
+	gw.call(t, http.MethodGet, "/gates/s1", "", bearer(admin)).Expect(t, http.StatusForbidden)
+}
+
 func TestInternalEventsAreNotReachableThroughGateway(t *testing.T) {
 	t.Parallel()
 	gw := newGateway(t)
@@ -154,7 +192,10 @@ func newGateway(t *testing.T) *testGateway {
 	findings := findingsserver.Start(t)
 	scanning := scanningserver.Start(t, findings.URL)
 	router, err := gateway.NewRouter(
-		gateway.Routes{AuthURL: auth.URL, FindingsURL: findings.URL, ScanningURL: scanning.URL},
+		gateway.Routes{
+			AuthURL: auth.URL, FindingsURL: findings.URL, ScanningURL: scanning.URL,
+			PolicyURL: policyserver.Start(t, findings.URL, domain.Thresholds{}),
+		},
 		authserver.Verifier(t))
 	if err != nil {
 		t.Fatal(err)
@@ -178,6 +219,29 @@ func (g *testGateway) deliverScan(t *testing.T, violations string) {
 		b, _ := io.ReadAll(resp.Body)
 		t.Fatalf("deliver scan: status %d: %s", resp.StatusCode, b)
 	}
+}
+
+// scan sends one main.tf of acme/infra through the gateway and returns the scan id.
+func (g *testGateway) scan(t *testing.T, token, idempotencyKey, content string) string {
+	t.Helper()
+	header := bearer(token)
+	header.Set("Idempotency-Key", idempotencyKey)
+	body := `{"repository":"acme/infra","files":[{"path":"main.tf","content":"` + content + `"}]}`
+	var scan struct {
+		ID string `json:"id"`
+	}
+	g.call(t, http.MethodPost, "/scans", body, header).Expect(t, http.StatusCreated).Decode(t, &scan)
+	return scan.ID
+}
+
+// verdict asks the quality gate through the gateway.
+func (g *testGateway) verdict(t *testing.T, token, scanID string) string {
+	t.Helper()
+	var gate struct {
+		Verdict string `json:"verdict"`
+	}
+	g.call(t, http.MethodGet, "/gates/"+scanID, "", bearer(token)).Expect(t, http.StatusOK).Decode(t, &gate)
+	return gate.Verdict
 }
 
 type response = apitest.Response
