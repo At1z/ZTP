@@ -29,8 +29,10 @@ z ogólnym komunikatem, a szczegóły trafiają do logu. Nigdy nie zgaduje werdy
 - **Wygasła akceptacja** liczy się jako `open` (liczy findings, `EffectiveStatus`).
 - MEDIUM i LOW nigdy nie blokują.
 - Każdy przekroczony próg daje osobny powód w `reasons`.
-- **Skan zastąpiony** (`superseded`): findings trzyma tylko aktualny stan repozytorium, więc bramka ocenia
-  stan po nowszym skanie i podaje go w `superseded_by`.
+- **Skan zastąpiony** (`superseded`) to zawsze `FAIL` z powodem „scan again” i nowszym skanem w `superseded_by`.
+  Findings trzyma tylko aktualny stan repozytorium, który pochodzi już z nowszego skanu (może innego commita albo
+  gałęzi), więc nic nie mówi o kodzie tego skanu. `PASS` przepuszczałby commit na podstawie cudzego skanu.
+  `ci-gate.sh` robi nowy skan przy każdym uruchomieniu pipeline'u, więc ponowienie kroku wystarczy.
 
 Reguły: [domain/gate.go](domain/gate.go) (`Thresholds.Evaluate`, `ScanState.Unresolved`).
 
@@ -57,7 +59,7 @@ a [test/unit/contract](../../test/unit/contract/routes_test.go) pilnuje, że opi
 ```
 
 Werdykt to zawsze 200 (też `FAIL`): to odpowiedź na pytanie, nie błąd. `PENDING` nie ma `repository`
-ani `unresolved`. Błędy: 401, 403, 503 (findings nie odpowiada).
+ani `unresolved`, skan zastąpiony nie ma `unresolved` (liczby należą do nowszego skanu). Błędy: 401, 403, 503 (findings nie odpowiada).
 
 Użycie w pipeline: [scripts/ci-gate.sh](../../scripts/ci-gate.sh) wysyła pliki `.tf` z katalogu, odpytuje
 bramkę co sekundę, aż werdykt przestanie być `PENDING`, i kończy się kodem 0 (`PASS`), 1 (`FAIL`) albo 2 (błąd).

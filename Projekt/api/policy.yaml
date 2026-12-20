@@ -37,13 +37,13 @@ paths:
                   reasons:
                     type: array
                     items: { type: string }
-                    description: one per exceeded threshold for FAIL; why it waits for PENDING
+                    description: one per exceeded threshold for FAIL (or why a superseded scan fails); why it waits for PENDING
                   superseded_by:
                     type: string
-                    description: the newer scan of the repository the verdict was made on
+                    description: the newer scan of the repository that replaced this one; the verdict is then FAIL (scan again)
                   unresolved:
                     type: object
-                    description: not for PENDING
+                    description: not for PENDING and not for a superseded scan
                     additionalProperties: false
                     required: [CRITICAL, HIGH]
                     properties:

@@ -41,7 +41,7 @@ func toGateResponse(g domain.Gate) gateResponse {
 	if resp.Reasons == nil {
 		resp.Reasons = []string{}
 	}
-	if g.Verdict != domain.VerdictPending {
+	if g.Verdict != domain.VerdictPending && g.SupersededBy == "" {
 		resp.Unresolved = &severityCountsResponse{Critical: g.Unresolved.Critical, High: g.Unresolved.High}
 	}
 	return resp

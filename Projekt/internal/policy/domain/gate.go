@@ -84,14 +84,18 @@ type Gate struct {
 	Verdict    Verdict
 	// Reasons explain FAIL and PENDING.
 	Reasons []string
-	// SupersededBy names the newer scan the decision was made on, if any.
+	// SupersededBy names the newer scan of the repository that replaced this one, if any.
 	SupersededBy string
-	Unresolved   SeverityCounts
-	Thresholds   Thresholds
+	// Unresolved counts the blocking findings; set only when the verdict comes from the thresholds.
+	Unresolved SeverityCounts
+	Thresholds Thresholds
 }
 
-// Evaluate decides the gate for a scan. A superseded scan is judged by the current
-// findings of its repository, which come from the newer scan named in SupersededBy.
+// Evaluate decides the gate for a scan.
+//
+// A superseded scan fails: findings keep only the current state of a repository, which comes
+// from the newer scan named in SupersededBy (maybe of another commit or branch), so they say
+// nothing about the code of this scan. Passing it would let CI through on someone else's scan.
 func (t Thresholds) Evaluate(s ScanState) Gate {
 	g := Gate{ScanID: s.ScanID, Thresholds: t}
 	if !s.Processed {
@@ -101,10 +105,14 @@ func (t Thresholds) Evaluate(s ScanState) Gate {
 	}
 
 	g.Repository = s.Repository
-	g.Unresolved = s.Unresolved()
 	if s.Superseded {
+		g.Verdict = VerdictFail
 		g.SupersededBy = s.LatestScanID
+		g.Reasons = []string{fmt.Sprintf("the scan was superseded by a newer scan %s of the repository, "+
+			"so the findings no longer show this scan: scan again", s.LatestScanID)}
+		return g
 	}
+	g.Unresolved = s.Unresolved()
 	if n := g.Unresolved.Critical; n > t.MaxCritical {
 		g.Reasons = append(g.Reasons, tooMany(n, "CRITICAL", t.MaxCritical))
 	}
