@@ -66,6 +66,9 @@ Ostatnia aktualizacja: 2026-12-20, gałąź `Docs` (sesja 5 zamknięta, do PR).
       demo w README; test pytania badawczego powtórzony 40 razy: zawsze 1 × 200, 49 × 409.
 - [x] `make e2e` ([scripts/e2e.sh](../scripts/e2e.sh)): cały system w kontenerach na pustej bazie (osobny projekt
       compose, port 18080), bramka FAIL / PASS, kolekcja Bruno; `make check` = lint + test + e2e.
+- [x] Kontener z narzędziami ([scripts/toolbox.sh](../scripts/toolbox.sh), [toolbox.Dockerfile](../scripts/toolbox.Dockerfile)):
+      Go, golangci-lint v2.16.0, make, curl, jq, klient Dockera z Compose. Przez niego idą cele Makefile i hooki
+      pre-commit z Go, więc na komputerze wystarczy Docker; `LOCAL=1` = narzędzia lokalne (tak działa CI).
 
 ## Decyzje (materiał do sprawozdania)
 
@@ -215,7 +218,8 @@ prowadzącego).
 
 ## Otwarte sprawy
 
-- Na laptopie Go i `golangci-lint` są w `~/.local/go/bin` i `~/go/bin` (muszą być na PATH dla pre-commit).
+- Na laptopie Go i `golangci-lint` są w `~/.local/go/bin` i `~/go/bin`; potrzebne tylko z `LOCAL=1`
+  (domyślnie Makefile i hooki biorą narzędzia z kontenera).
 - `ignore/` jest znowu poza gitem (`.gitignore`), lista pominięć przeniesiona do [POZA_ZAKRESEM.md](POZA_ZAKRESEM.md).
   Na laptopie folder trzeba skopiować ręcznie (w gicie był od `c96a320` do sesji 5).
 - Prettier działa przez pre-commit (`pre-commit run prettier --files ...`).

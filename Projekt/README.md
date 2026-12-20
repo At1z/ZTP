@@ -15,7 +15,11 @@ System przyjmuje pliki Terraform, wykrywa naruszenia reguł bezpieczeństwa i za
 make check
 ```
 
-Jedna komenda (wymagania niżej). Po kolei:
+Na komputerze trzeba mieć tylko **Docker** (uruchomiony, bez `sudo`) i `make`; bez `make`: `scripts/toolbox.sh`.
+Resztę (Go, golangci-lint, curl, jq, klient Dockera z Compose) ma obraz
+[scripts/toolbox.Dockerfile](scripts/toolbox.Dockerfile), który [scripts/toolbox.sh](scripts/toolbox.sh) buduje sam.
+Przez niego idą wszystkie cele Makefile (`test`, `lint`, `fmt`, `build`, `e2e`...) i hooki pre-commit z Go.
+Po kolei:
 
 1. `make lint`: formatowanie, lintery i testy architektoniczne (`depguard`),
 2. `make test`: testy jednostkowe i integracyjne z `-race`; integracyjne na prawdziwym PostgreSQL
@@ -24,64 +28,67 @@ Jedna komenda (wymagania niżej). Po kolei:
    (nie rusza systemu z `make up`): użytkownik CI, bramka na `examples/insecure` (`FAIL`) i `examples/secure`
    (`PASS`), cała kolekcja Bruno. Po wszystkim kontenery są usuwane (`KEEP=1 make e2e` je zostawia).
 
-Zatrzymuje się na pierwszym błędzie. Każdy krok działa też osobno.
+Zatrzymuje się na pierwszym błędzie. Pierwsze uruchomienie pobiera obrazy i moduły Go (kilka minut),
+kolejne biorą je z pamięci podręcznej (moduły i cache Go w wolumenie `iacscanner-toolbox-cache`).
 
-### Co trzeba mieć
+Jak to działa: kontener z narzędziami dostaje gniazdo Dockera z komputera, więc kontenery testów i e2e stają
+obok niego; działa w sieci komputera (`--network host`, porty na `localhost`), jako bieżący użytkownik (pliki z `make fmt` czy
+`make build` są twoje), a repozytorium jest zamontowane pod tą samą ścieżką. Na Linuxie działa od razu; w Docker Desktop (macOS, Windows) trzeba włączyć
+host networking (Settings → Resources → Network).
 
-| Narzędzie                     | Wersja                        | Do czego                                                            |
-| ----------------------------- | ----------------------------- | ------------------------------------------------------------------- |
-| Docker z Compose v2           | uruchomiony demon, bez `sudo` | `make test-integration` (testcontainers), `make e2e`, `make up`     |
-| Go                            | 1.27.3 lub nowszy (`go.mod`)  | `make test`, `make lint`, `make build`                              |
-| golangci-lint                 | v2.16.0 (jak w CI)            | `make lint`                                                         |
-| `make`, `curl`, `jq`, bash    | dowolna                       | Makefile i skrypty w `scripts/`                                     |
-| internet przy 1. uruchomieniu | —                             | moduły Go, obraz `postgres:17-alpine`, `node:22-alpine` z Bruno CLI |
+Dowolna komenda w kontenerze: `scripts/toolbox.sh go test ./test/unit/scanning/...`.
 
-#### Instalacja (Linux z `apt`: Ubuntu, Debian)
+### Docker
 
-1. **Docker Engine z Compose**: <https://docs.docker.com/engine/install/> (Windows, macOS:
-   [Docker Desktop](https://docs.docker.com/desktop/)). Potem praca bez `sudo`:
+<https://docs.docker.com/engine/install/> (Windows, macOS: [Docker Desktop](https://docs.docker.com/desktop/)),
+potem praca bez `sudo`:
 
-   ```sh
-   sudo usermod -aG docker $USER   # wyloguj się i zaloguj ponownie
-   docker ps                       # ma działać bez sudo
-   ```
+```sh
+sudo usermod -aG docker $USER   # wyloguj się i zaloguj ponownie
+docker ps                       # ma działać bez sudo
+sudo apt install make           # jeśli nie ma
+```
 
-2. **Go 1.27.3+**: <https://go.dev/dl/>
+### Bez kontenera z narzędziami (`LOCAL=1`)
 
-   ```sh
-   curl -LO https://go.dev/dl/go1.27.3.linux-amd64.tar.gz
-   sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf go1.27.3.linux-amd64.tar.gz
-   export PATH="$PATH:/usr/local/go/bin:$HOME/go/bin"   # dopisz do ~/.zshrc albo ~/.bashrc
-   go version
-   ```
+`LOCAL=1 make check` (albo `LOCAL=1 make test`, `LOCAL=1 git commit` dla hooków) używa narzędzi zainstalowanych
+na komputerze zamiast kontenera; tak działa CI, które samo instaluje Go. Potrzebne są wtedy:
 
-3. **golangci-lint v2.16.0** (do `~/go/bin`; inne sposoby: <https://golangci-lint.run/welcome/install/>):
+| Narzędzie     | Wersja                       | Do czego                                                        |
+| ------------- | ---------------------------- | --------------------------------------------------------------- |
+| Docker        | jak wyżej                    | `make test-integration` (testcontainers), `make e2e`, `make up` |
+| Go            | 1.27.3 lub nowszy (`go.mod`) | `make test`, `make lint`, `make build`, pre-commit              |
+| golangci-lint | v2.16.0 (jak w CI)           | `make lint`, pre-commit                                         |
+| `curl`, `jq`  | dowolna                      | skrypty w `scripts/`                                            |
 
-   ```sh
-   go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
-   golangci-lint version
-   ```
+Instalacja (Linux z `apt`):
 
-4. **make, curl, jq**:
+```sh
+# Go: https://go.dev/dl/
+curl -LO https://go.dev/dl/go1.27.3.linux-amd64.tar.gz
+sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf go1.27.3.linux-amd64.tar.gz
+export PATH="$PATH:/usr/local/go/bin:$HOME/go/bin"   # dopisz do ~/.zshrc albo ~/.bashrc
 
-   ```sh
-   sudo apt install make curl jq
-   ```
+# golangci-lint (inne sposoby: https://golangci-lint.run/welcome/install/)
+go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.16.0
 
-Potem w folderze `Projekt/`: `make check`. Pierwsze uruchomienie trwa dłużej, bo pobiera samo:
+sudo apt install curl jq
+```
 
-| Co                                                              | Skąd                              | Kto pobiera                      |
-| --------------------------------------------------------------- | --------------------------------- | -------------------------------- |
-| zależności Go (chi, pgx, testcontainers, SDK MCP…)              | proxy.golang.org                  | `go test`, `go build`            |
-| `postgres:17-alpine`                                            | public.ecr.aws (kopia Docker Hub) | testcontainers, `docker compose` |
-| `golang:1.27-alpine` (build), `distroless/static` (obraz usług) | public.ecr.aws, gcr.io            | `docker compose up --build`      |
-| `node:22-alpine` i `@usebruno/cli`                              | Docker Hub, npm                   | `make e2e`                       |
+Co pobiera się samo przy pierwszym uruchomieniu:
 
-- `make test-unit` potrzebuje tylko Go; Docker nie jest potrzebny.
-- `make test-integration` stawia własny kontener PostgreSQL (testcontainers), nie potrzebuje `make up`
-  i nie używa jego bazy. Docker musi działać dla bieżącego użytkownika (`docker ps` bez `sudo`).
-- Docker rootless albo Podman: ustaw `DOCKER_HOST` na ich gniazdo, a gdy kontener sprzątający
-  testcontainers (Ryuk) nie startuje, `TESTCONTAINERS_RYUK_DISABLED=true` (tak jest w CI).
+| Co                                                                | Skąd                              | Kto pobiera                         |
+| ----------------------------------------------------------------- | --------------------------------- | ----------------------------------- |
+| `golang:1.27-bookworm`, `docker:cli`, `golangci-lint` (narzędzia) | public.ecr.aws, Docker Hub        | `scripts/toolbox.sh` (każdy `make`) |
+| zależności Go (chi, pgx, testcontainers, SDK MCP…)                | proxy.golang.org                  | `go test`, `go build`               |
+| `postgres:17-alpine`                                              | public.ecr.aws (kopia Docker Hub) | testcontainers, `docker compose`    |
+| `golang:1.27-alpine` (build), `distroless/static` (obraz usług)   | public.ecr.aws, gcr.io            | `docker compose up --build`         |
+| `node:22-alpine` i `@usebruno/cli`                                | Docker Hub, npm                   | `make e2e`                          |
+
+- `LOCAL=1 make test-unit` potrzebuje tylko Go; Docker nie jest potrzebny.
+- `make test-integration` stawia własny kontener PostgreSQL, nie potrzebuje `make up` i nie używa jego bazy.
+- Docker rootless albo Podman: ustaw `DOCKER_HOST` (dla `make check`: `DOCKER_SOCKET` na ścieżkę gniazda),
+  a gdy kontener sprzątający testcontainers (Ryuk) nie startuje, `TESTCONTAINERS_RYUK_DISABLED=true` (tak jest w CI).
 - `make e2e` używa portu 18080 (`E2E_PORT=... make e2e`, żeby zmienić), `make up` portu 8080.
 
 ## Uruchomienie
@@ -258,7 +265,8 @@ make test-unit          # jednostkowe (bez Dockera)
 make test-integration   # integracyjne na prawdziwym Postgresie (testcontainers, wymaga Dockera)
 make test               # wszystkie
 make e2e                # cały system w kontenerach: bramka FAIL / PASS, kolekcja Bruno
-make check              # lint + test + e2e
+make check              # lint + test + e2e, narzędzia z kontenera (wystarczy Docker)
+LOCAL=1 make check      # to samo na narzędziach zainstalowanych lokalnie
 ```
 
 Testy leżą w `test/unit/` i `test/integration/` w strukturze jak `internal/`; polecenia dla jednego modułu
@@ -303,7 +311,9 @@ i `examples/secure` → `PASS`).
 
 Format i lint wymusza `pre-commit` przy każdym commicie (`../.pre-commit-config.yaml`): Go przez `golangci-lint`
 (`gofumpt`, `goimports`, lintery w `.golangci.yml`), Markdown, YAML i JSON przez Prettier, białe znaki według
-`.editorconfig`. Hooki Go potrzebują `go` i `golangci-lint` na `PATH`.
+`.editorconfig`. Hooki Go uruchamiają narzędzia z kontenera ([scripts/toolbox.sh](scripts/toolbox.sh)), więc
+wystarczy Docker; `LOCAL=1 git commit` bierze `go` i `golangci-lint` z `PATH`. Sam `pre-commit` instaluje się
+lokalnie (niżej), a Prettier pobiera on sam.
 
 Granice architektury pilnuje `depguard` (część `make lint`): domena nie importuje `net/http`, `pgx`, `chi` ani
 adapterów z `platform`, warstwa `app` nie zna HTTP ani bazy, moduły nie importują się nawzajem,

@@ -109,7 +109,9 @@ make lint / make fmt         # golangci-lint: format (gofumpt, goimports) + lint
 make                         # lista wszystkich komend
 ```
 
-- **Przed uznaniem pracy za skończoną: `make lint && make test`.**
+- **Przed uznaniem pracy za skończoną: `make lint && make test`** (albo całość: `make check`).
+- Cele Makefile i hooki Go idą przez kontener z narzędziami (`scripts/toolbox.sh`); `LOCAL=1` używa
+  narzędzi z komputera (szybciej, gdy Go jest zainstalowane).
 - Formatowanie: `.editorconfig` (LF, taby w Go, 2 spacje w YAML/MD/JSON), Go przez `golangci-lint fmt`,
   Markdown, YAML i JSON przez Prettier. Pilnuje tego pre-commit (`../.pre-commit-config.yaml`).
 - Nie wyłączaj linterów; `//nolint` tylko konkretny i z uzasadnieniem.
