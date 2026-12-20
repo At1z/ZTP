@@ -1,0 +1,50 @@
+meta {
+  name: Scan insecure commit
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/scans
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: {{gateKey}}
+}
+
+auth:bearer {
+  token: {{analystToken}}
+}
+
+body:json {
+  {
+    "repository": "{{gateRepo}}",
+    "files": [
+      {
+        "path": "main.tf",
+        "content": "resource \"aws_s3_bucket\" \"logs\" {\n  acl = \"public-read\"\n}\n"
+      },
+      {
+        "path": "network.tf",
+        "content": "resource \"aws_security_group\" \"web\" {\n  ingress {\n    cidr_blocks = [\"0.0.0.0/0\"]\n  }\n}\n"
+      }
+    ]
+  }
+}
+
+script:pre-request {
+  bru.setVar("gateRepo", "acme/gate-" + Date.now()); // fresh repository on every run
+  bru.setVar("gateKey", "gate-commit-" + Date.now());
+}
+
+script:post-response {
+  bru.setVar("insecureScanId", res.getBody().id);
+}
+
+tests {
+  test("status 201", function () {
+    expect(res.getStatus()).to.equal(201);
+  });
+}

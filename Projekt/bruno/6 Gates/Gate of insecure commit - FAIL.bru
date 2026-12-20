@@ -1,0 +1,35 @@
+meta {
+  name: Gate of insecure commit - FAIL
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/gates/{{insecureScanId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{analystToken}}
+}
+
+script:pre-request {
+  // The outbox relay delivers the scan to findings within about a second.
+  await new Promise((resolve) => setTimeout(resolve, 2000));
+}
+
+tests {
+  test("status 200", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+
+  test("FAIL with a reason per exceeded threshold", function () {
+    const gate = res.getBody();
+    expect(gate.verdict).to.equal("FAIL");
+    expect(gate.repository).to.equal(bru.getVar("gateRepo"));
+    expect(gate.unresolved).to.eql({ CRITICAL: 1, HIGH: 1 });
+    expect(gate.thresholds).to.eql({ max_critical: 0, max_high: 0 });
+    expect(gate.reasons).to.have.lengthOf(2);
+  });
+}

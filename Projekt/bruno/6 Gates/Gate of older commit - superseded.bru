@@ -1,0 +1,31 @@
+meta {
+  name: Gate of older commit - superseded
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/gates/{{insecureScanId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{analystToken}}
+}
+
+tests {
+  test("status 200", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+
+  test("judged by the newer scan of the repository", function () {
+    expect(res.getBody().verdict).to.equal("PASS");
+    expect(res.getBody().superseded_by).to.equal(bru.getVar("fixedScanId"));
+  });
+}
+
+docs {
+  Findings keeps only the current state of a repository, so a gate asked about an older scan answers from
+  the newer one and names it in superseded_by.
+}

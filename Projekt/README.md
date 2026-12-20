@@ -20,7 +20,7 @@ Analityk / CI ──REST──► gateway ──► auth          (konta, role, 
                            ├──► scanning ──outbox──REST──► findings   (skan → znaleziska, triage)
                            │                                  ▲
                            └──► findings ─────────────────────┘
-                           └──► policy (sesja 3) ──REST──► findings   (bramka PASS / FAIL / PENDING)
+                           └──► policy ──REST──► findings             (bramka PASS / FAIL / PENDING)
 ```
 
 | Moduł                                           | Za co odpowiada                                                    | Baza (schemat) |
@@ -29,15 +29,15 @@ Analityk / CI ──REST──► gateway ──► auth          (konta, role, 
 | [auth](internal/auth/README.md)                 | rejestracja, logowanie, role i uprawnienia                         | `auth`         |
 | [scanning](internal/scanning/README.md)         | parsowanie Terraform, reguły, idempotentne skany, outbox           | `scanning`     |
 | [findings](internal/findings/README.md) (rdzeń) | cykl życia znaleziska, deduplikacja, triage                        | `findings`     |
-| policy (sesja 3)                                | werdykt bramki jakości dla skanu                                   | —              |
+| [policy](internal/policy/README.md)             | werdykt bramki jakości dla skanu                                   | —              |
 | [platform](internal/platform/README.md)         | wspólna infrastruktura: błędy → HTTP, tożsamość, JWT, migracje     | —              |
 
-| Połączenie          | Protokół                                | Co płynie                                      | Opis                                                    |
-| ------------------- | --------------------------------------- | ---------------------------------------------- | ------------------------------------------------------- |
-| klient → gateway    | REST, `Authorization: Bearer`           | wszystkie żądania                              | [gateway](internal/gateway/README.md)                   |
-| gateway → moduły    | REST, `X-User-Id`, `X-User-Permissions` | żądanie bez tokena, z tożsamością              | [gateway](internal/gateway/README.md#reguły)            |
-| scanning → findings | REST z outboxa, co najmniej raz         | `ScanCompleted` z naruszeniami pełnego skanu   | [findings](internal/findings/README.md#przyjęcie-skanu) |
-| policy → findings   | REST (sesja 3)                          | czy skan przetworzony, otwarte CRITICAL / HIGH | —                                                       |
+| Połączenie          | Protokół                                | Co płynie                                    | Opis                                                                  |
+| ------------------- | --------------------------------------- | -------------------------------------------- | --------------------------------------------------------------------- |
+| klient → gateway    | REST, `Authorization: Bearer`           | wszystkie żądania                            | [gateway](internal/gateway/README.md)                                 |
+| gateway → moduły    | REST, `X-User-Id`, `X-User-Permissions` | żądanie bez tokena, z tożsamością            | [gateway](internal/gateway/README.md#reguły)                          |
+| scanning → findings | REST z outboxa, co najmniej raz         | `ScanCompleted` z naruszeniami pełnego skanu | [findings](internal/findings/README.md#przyjęcie-skanu)               |
+| policy → findings   | REST                                    | czy skan przetworzony, znaleziska wg statusu | [findings](internal/findings/README.md#podsumowanie-skanu-dla-bramki) |
 
 Moduły nie importują się nawzajem i nie czytają cudzych schematów; dostępne są tylko z sieci Dockera.
 
@@ -101,12 +101,26 @@ Moduły nie importują się nawzajem i nie czytają cudzych schematów; dostępn
 6. Napraw plik (np. `acl = "private"`), powtórz krok 3 z nowym kluczem i krok 4: naprawiony problem ma status
    `resolved`, który ustawia tylko system.
 
+7. Bramka jakości dla skanu (`id` z kroku 3): `PASS`, `FAIL` z powodami albo `PENDING`, dopóki skan nie dotrze
+   do findings:
+
+   ```sh
+   curl -s $G/gates/<scan-id> -H "Authorization: Bearer $TOKEN" | jq
+   ```
+
+   Całość tak, jak w pipeline (skan, czekanie na werdykt, kod wyjścia 0 = `PASS`, 1 = `FAIL`):
+
+   ```sh
+   SCANNER_LOGIN=tester SCANNER_PASSWORD=tester-password scripts/ci-gate.sh moje/infra examples/insecure
+   ```
+
 Zarządzanie rolami (np. rola `approver` do akceptowania ryzyka CRITICAL) opisuje [auth](internal/auth/README.md).
 
 ### Bruno
 
 Kolekcja w `bruno/` przechodzi cały scenariusz od góry do dołu: konta i role, skany z powtórką i błędami,
-znaleziska ze skanu, triage z 400/409/422, rozwiązanie i ponowne otwarcie kolejnymi skanami, 401/403/404.
+znaleziska ze skanu, triage z 400/409/422, rozwiązanie i ponowne otwarcie kolejnymi skanami, 401/403/404,
+bramka (PENDING, FAIL, PASS po poprawce, skan zastąpiony).
 Aplikacja: Open Collection → folder `bruno`, środowisko `local`, Runner. Bez aplikacji:
 
 ```sh
@@ -133,6 +147,8 @@ internal/platform/     wspólna infrastruktura
 test/unit/             testy jednostkowe
 test/integration/      testy integracyjne
 bruno/                 kolekcja żądań
+scripts/ci-gate.sh     skan + czekanie na bramkę, tak jak w pipeline
+examples/              przykładowy Terraform: insecure (FAIL) i secure (PASS)
 ```
 
 ## Narzędzia
@@ -150,8 +166,10 @@ bruno/                 kolekcja żądań
 ### CI (GitHub Actions)
 
 Workflow `.github/workflows/ci-projekt.yml` uruchamia się przy każdym PR i pushu na `main`, gdy zmienia się coś
-w `Projekt/`. Cztery równoległe zadania: **lint** (`go mod tidy -diff`, `golangci-lint`), **unit**,
-**integration** (runner ma Dockera dla testcontainers) i **build** (`docker compose build`).
+w `Projekt/`. Pięć równoległych zadań: **lint** (`go mod tidy -diff`, `golangci-lint`), **unit**,
+**integration** (runner ma Dockera dla testcontainers), **build** (`docker compose build`) i **e2e**
+(cały system w Dockerze, [scripts/ci-gate.sh](scripts/ci-gate.sh) na `examples/insecure` → `FAIL`
+i `examples/secure` → `PASS`).
 
 ### Styl kodu i pre-commit
 

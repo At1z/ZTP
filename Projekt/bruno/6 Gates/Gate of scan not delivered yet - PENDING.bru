@@ -1,0 +1,32 @@
+meta {
+  name: Gate of scan not delivered yet - PENDING
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/gates/00000000-0000-0000-0000-000000000000
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{analystToken}}
+}
+
+tests {
+  test("status 200", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+
+  test("PENDING: findings has not received the scan", function () {
+    expect(res.getBody().verdict).to.equal("PENDING");
+    expect(res.getBody().reasons).to.have.lengthOf(1);
+    expect(res.getBody()).to.not.have.property("unresolved");
+  });
+}
+
+docs {
+  CI polls the gate until the verdict is not PENDING. An unknown scan id is PENDING too: its event may still be
+  on the way through the outbox.
+}
