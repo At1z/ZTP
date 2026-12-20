@@ -18,6 +18,7 @@ import (
 	"iacscanner/test/integration/apitest"
 	"iacscanner/test/integration/authserver"
 	"iacscanner/test/integration/findingsserver"
+	"iacscanner/test/integration/mcptest"
 	"iacscanner/test/integration/policyserver"
 	"iacscanner/test/integration/scanningserver"
 	"iacscanner/test/integration/testdb"
@@ -157,6 +158,48 @@ func TestCIScanThenGateFailsAndPassesAfterFix(t *testing.T) {
 	gw.scanning.DeliverPending(t)
 	if v := gw.verdict(t, token, fixed); v != "PASS" {
 		t.Errorf("verdict after fix = %s, want PASS", v)
+	}
+}
+
+// An AI assistant reaches findings over MCP through the gateway with the user's token.
+func TestAssistantTriagesScannedFindingOverMCPThroughGateway(t *testing.T) {
+	t.Parallel()
+	gw := newGateway(t)
+	gw.call(t, http.MethodPost, "/auth/register", `{"login":"dave","password":"dave-password"}`, nil).
+		Expect(t, http.StatusCreated)
+	token := gw.login(t, "dave", "dave-password") // analyst
+	gw.deliverScan(t, `[{"rule_id":"SG_OPEN_TO_WORLD","severity":"HIGH","file":"main.tf","resource":"aws_security_group.web","message":"open"}]`)
+
+	session := mcptest.Connect(t, gw.url+"/findings/mcp", bearer(token))
+	var list struct {
+		Findings []struct {
+			ID      int64 `json:"id"`
+			Version int64 `json:"version"`
+		} `json:"findings"`
+	}
+	session.Call(t, "list_findings", map[string]any{"status": "open"}, &list)
+	if len(list.Findings) != 1 {
+		t.Fatalf("findings = %+v, want one open", list.Findings)
+	}
+	f := list.Findings[0]
+	var triaged struct {
+		Status  string `json:"status"`
+		Version int64  `json:"version"`
+	}
+	session.Call(t, "triage_finding", map[string]any{"id": f.ID, "version": f.Version, "status": "acknowledged"}, &triaged)
+
+	if triaged.Status != "acknowledged" || triaged.Version != 2 {
+		t.Errorf("triaged = %+v, want acknowledged, version 2", triaged)
+	}
+}
+
+func TestMCPThroughGatewayNeedsToken(t *testing.T) {
+	t.Parallel()
+	gw := newGateway(t)
+	forged := http.Header{identity.HeaderUserID: {"1"}, identity.HeaderPermissions: {"findings:read,findings:triage"}}
+
+	if _, err := mcptest.TryConnect(gw.url+"/findings/mcp", forged); err == nil {
+		t.Error("connect with forged identity headers succeeded, want 401")
 	}
 }
 
