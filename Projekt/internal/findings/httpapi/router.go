@@ -25,12 +25,17 @@ type handler struct {
 //
 // Routes under /internal are for other modules only: the gateway does not expose them,
 // so they are reachable only inside the Docker network and carry no user identity.
-func NewRouter(svc *app.Service) http.Handler {
+//
+// mcp, if not nil, is served at /findings/mcp: the same use cases as MCP tools.
+func NewRouter(svc *app.Service, mcp http.Handler) http.Handler {
 	h := &handler{svc: svc}
 	r := chi.NewRouter()
 
 	r.Route("/findings", func(r chi.Router) {
 		r.Get("/health", httpserver.Health)
+		if mcp != nil {
+			r.Handle("/mcp", mcp)
+		}
 
 		r.With(identity.RequirePermission(permissionRead)).Get("/", h.listFindings)
 		r.With(identity.RequirePermission(permissionRead)).Get("/{findingID}", h.getFinding)

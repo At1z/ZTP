@@ -11,6 +11,7 @@ import (
 
 	"iacscanner/internal/findings/app"
 	"iacscanner/internal/findings/httpapi"
+	"iacscanner/internal/findings/mcpapi"
 	findingsdb "iacscanner/internal/findings/postgres"
 	"iacscanner/internal/platform/config"
 	"iacscanner/internal/platform/httpserver"
@@ -44,5 +45,5 @@ func run() error {
 	}
 
 	svc := app.NewService(findingsdb.NewStore(pool), time.Now)
-	return httpserver.Run(ctx, config.Env("HTTP_ADDR", ":8080"), httpapi.NewRouter(svc))
+	return httpserver.Run(ctx, config.Env("HTTP_ADDR", ":8080"), httpapi.NewRouter(svc, mcpapi.NewHandler(svc)))
 }
