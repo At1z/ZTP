@@ -16,7 +16,12 @@ bezpieczeństwa i przekazuje wynik do [findings](../findings/README.md) jako zda
 **Gdy findings nie działa**, skan i tak się udaje (201): zdarzenie czeka w outboxie, a relay ponawia wysyłkę
 (1 s, 2 s, 4 s… do 1 min), aż findings je przyjmie. Odpowiedź 400 oznacza zdarzenie złe na zawsze: relay
 przestaje je wysyłać i zapisuje błąd w `last_error`. Findings pomija powtórzone zdarzenia, więc wysyłka
-„co najmniej raz” niczego nie dubluje. Kontrakt zdarzenia opisuje [findings](../findings/README.md#przyjęcie-skanu).
+„co najmniej raz” niczego nie dubluje.
+
+Relay **nie trzyma transakcji w trakcie wysyłki**: jednym zapytaniem rezerwuje zdarzenia (przesuwa
+`next_attempt_at` o `ClaimLease` = 5 min, `FOR UPDATE SKIP LOCKED`), wysyła je poza transakcją i oznacza wynik.
+Wolny findings nie blokuje więc połączeń ani wierszy, a relay, który padnie w trakcie, zostawia zdarzenia
+do ponownej wysyłki po wygaśnięciu rezerwacji. Kontrakt zdarzenia opisuje [findings](../findings/README.md#przyjęcie-skanu).
 
 ## Przepływ
 
@@ -25,7 +30,7 @@ POST /scans ── ScanRequest.Validate ── Parser (terraform) ── []Resou
                                                                                           │
               jedna transakcja: idempotency_keys + scans + violations + outbox  ◄─────────┘
                                                                                           │
-Relay (co 1 s) ── outbox FOR UPDATE SKIP LOCKED ── POST findings/internal/events ◄────────┘
+Relay (co 1 s) ── claim (lease 5 min, SKIP LOCKED) ── POST findings/internal/events ── mark ◄─┘
 ```
 
 ## Model i reguły
@@ -103,5 +108,5 @@ go test -race ./test/integration/scanning/...    # każdy przypadek użycia na P
 - reguły: [rules_test.go](../../test/unit/scanning/domain/rules_test.go), parser:
   [parser_test.go](../../test/unit/scanning/terraform/parser_test.go)
 - powtórki: `TestConcurrentRetriesStartOneScan`, outbox: `TestEventWaitsWhileFindingsIsDownAndArrivesLater`,
-  `TestTwoRelaysNeverSendTheSameEvent` w [test/integration/scanning](../../test/integration/scanning/)
+  `TestTwoRelaysNeverSendTheSameEvent`, `TestEventOfCrashedRelayIsDeliveredAfterLease` w [test/integration/scanning](../../test/integration/scanning/)
 - Bruno: folder `bruno/3 Scans`
