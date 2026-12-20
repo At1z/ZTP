@@ -84,6 +84,19 @@ func TestDecode(t *testing.T) {
 	}
 }
 
+func TestDecodeRejectsBodyOverLimitWithClearMessage(t *testing.T) {
+	body := `{"name":"` + strings.Repeat("a", httpjson.MaxBodyBytes) + `"}`
+	var p struct {
+		Name string `json:"name"`
+	}
+
+	err := httpjson.Decode(httptest.NewRecorder(), request(body), &p)
+
+	if !errors.Is(err, apperr.ErrInvalid) || !strings.Contains(err.Error(), "larger than 1 MiB") {
+		t.Errorf("Decode() error = %v, want invalid input about the 1 MiB limit", err)
+	}
+}
+
 func request(body string) *http.Request {
 	return httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
 }
