@@ -1,0 +1,21 @@
+meta {
+  name: Get unknown scan - 404
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/scans/00000000-0000-0000-0000-000000000000
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{analystToken}}
+}
+
+tests {
+  test("status 404", function () {
+    expect(res.getStatus()).to.equal(404);
+  });
+}

@@ -1,0 +1,50 @@
+meta {
+  name: Retry same scan
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/scans
+  body: json
+  auth: bearer
+}
+
+headers {
+  Idempotency-Key: {{scanKey}}
+}
+
+auth:bearer {
+  token: {{analystToken}}
+}
+
+body:json {
+  {
+    "repository": "{{repo}}",
+    "files": [
+      {
+        "path": "main.tf",
+        "content": "resource \"aws_s3_bucket\" \"logs\" {\n  acl = \"public-read\"\n}\n"
+      },
+      {
+        "path": "network.tf",
+        "content": "resource \"aws_security_group\" \"web\" {\n  ingress {\n    cidr_blocks = [\"0.0.0.0/0\"]\n  }\n}\n"
+      }
+    ]
+  }
+}
+
+tests {
+  test("status 201", function () {
+    expect(res.getStatus()).to.equal(201);
+  });
+
+  test("the first scan, not a new one", function () {
+    expect(res.getBody().id).to.equal(bru.getVar("scanId"));
+    expect(res.getHeader("idempotent-replayed")).to.equal("true");
+  });
+}
+
+docs {
+  Same Idempotency-Key and the same files, e.g. a CI job retried after a timeout: no second scan, no second event.
+}

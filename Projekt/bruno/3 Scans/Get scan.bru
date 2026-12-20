@@ -1,0 +1,27 @@
+meta {
+  name: Get scan
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/scans/{{scanId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{analystToken}}
+}
+
+tests {
+  test("status 200", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+
+  test("the started scan", function () {
+    expect(res.getBody().id).to.equal(bru.getVar("scanId"));
+    expect(res.getBody().files).to.equal(2);
+    expect(res.getBody().violations).to.have.lengthOf(2);
+  });
+}
